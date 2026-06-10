@@ -1,4 +1,4 @@
-import React, { useState, useRef, useLayoutEffect } from "react";
+import React, { useState, useLayoutEffect } from "react";
 
 import burjeelLogo from "./burjeel_logo.png";
 
@@ -418,54 +418,52 @@ function DoorDisplay({ variant, occupied, gender, physician, brandColor, onLogoC
   );
 }
 
-interface FitScalerProps {
+interface SignageStageProps {
   children: React.ReactNode;
 }
 
-// --- Scales the 1920x1080 board to fit the viewport dimensions --------------------
-function FitScaler({ children }: FitScalerProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ scale: 0.35, w: 0, h: 0 });
+// --- Scales the fixed 1920x1080 board to fit the viewport dimensions --------------------
+function SignageStage({ children }: SignageStageProps) {
+  const [scale, setScale] = useState(1);
 
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-
     const update = () => {
-      const parentWidth = window.innerWidth;
-      const parentHeight = window.innerHeight;
+      // Use visualViewport width/height if available, otherwise fallback to innerWidth/innerHeight
+      const parentWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+      const parentHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
 
       // Calculate scale to fit both width and height (contain)
       const scaleX = parentWidth / CANVAS.w;
       const scaleY = parentHeight / CANVAS.h;
-      const scale = Math.min(scaleX, scaleY);
+      const computedScale = Math.min(scaleX, scaleY);
 
-      setDimensions({
-        scale,
-        w: CANVAS.w * scale,
-        h: CANVAS.h * scale,
-      });
+      setScale(computedScale);
     };
 
     update();
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", update);
+    }
+
+    return () => {
+      window.removeEventListener("resize", update);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener("resize", update);
+      }
+    };
   }, []);
 
   return (
     <div
-      ref={ref}
       style={{
-        width: "100vw",
-        height: "100vh",
+        position: "fixed",
+        inset: 0,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "#6E0F2C", // Dark primary deep color for premium letterboxing
+        background: t.primary, // Burgundy background as specified
         overflow: "hidden",
-        position: "fixed",
-        top: 0,
-        left: 0,
         zIndex: 1,
       }}
     >
@@ -474,11 +472,8 @@ function FitScaler({ children }: FitScalerProps) {
           width: CANVAS.w,
           height: CANVAS.h,
           transformOrigin: "center center",
-          transform: `scale(${dimensions.scale})`,
+          transform: `scale(${scale})`,
           flexShrink: 0,
-          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
-          borderRadius: t.radiusMd,
-          overflow: "hidden",
         }}
       >
         {children}
@@ -654,8 +649,8 @@ export default function App() {
         </>
       )}
 
-      {/* Scaled Full-Screen Preview */}
-      <FitScaler>
+      {/* Scaled Full-Screen Preview using SignageStage */}
+      <SignageStage>
         <DoorDisplay
           variant={variant}
           occupied={occupied}
@@ -664,7 +659,7 @@ export default function App() {
           brandColor={brandColor}
           onLogoClick={() => setShowControls(prev => !prev)}
         />
-      </FitScaler>
+      </SignageStage>
     </>
   );
 }
