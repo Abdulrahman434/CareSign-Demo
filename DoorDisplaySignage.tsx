@@ -1,6 +1,5 @@
 import React, { useState, useRef, useLayoutEffect } from "react";
 
-// @ts-ignore
 import burjeelLogo from "./burjeel_logo.png";
 
 /**
