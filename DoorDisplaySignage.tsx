@@ -112,7 +112,6 @@ function StatusPill({ occupied }: StatusPillProps) {
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 14,
         background: t.surface,
         color: t.ink,
         fontSize: 30,
@@ -131,6 +130,7 @@ function StatusPill({ occupied }: StatusPillProps) {
           height: 16,
           borderRadius: 999,
           background: occupied ? t.occupied : t.available,
+          marginRight: 14,
         }}
       />
       {occupied ? L.occupied : L.available}
@@ -183,10 +183,10 @@ interface RoomInfoPanelProps {
 // --- Room info (left column) ----------------------------------------------
 function RoomInfoPanel({ room, roomType }: RoomInfoPanelProps) {
   return (
-    <Panel style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+    <Panel style={{ display: "flex", flexDirection: "column" }}>
       <Eyebrow>{L.roomInfo}</Eyebrow>
-      <Accent />
-      <div>
+      <div style={{ marginTop: 32 }}><Accent /></div>
+      <div style={{ marginTop: 32 }}>
         <div style={{ fontSize: 190, fontWeight: 800, color: t.primary, lineHeight: 1 }}>
           {room}
         </div>
@@ -224,7 +224,7 @@ function PhysicianRow({ physician }: PhysicianRowProps) {
     .slice(0, 2)
     .join("");
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 36 }}>
+    <div style={{ display: "flex", alignItems: "center" }}>
       {physician.photo ? (
         <img src={physician.photo} alt="" style={{ width: 150, height: 150, borderRadius: 999, objectFit: "cover" }} />
       ) : (
@@ -239,7 +239,7 @@ function PhysicianRow({ physician }: PhysicianRowProps) {
           {initials}
         </div>
       )}
-      <div>
+      <div style={{ marginLeft: 36 }}>
         <div style={{ fontSize: 48, fontWeight: 700, color: t.ink, lineHeight: 1.1 }}>{physician.name}</div>
         <div style={{ fontSize: 32, color: t.primary, marginTop: 10 }}>{physician.specialty}</div>
       </div>
@@ -262,7 +262,7 @@ function GenderStrip({ gender }: GenderStripProps) {
   }
   const g = GENDER[gender];
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
+    <div style={{ display: "flex", alignItems: "center" }}>
       <div
         style={{
           width: 110, height: 110, borderRadius: 999, background: g.tintBg,
@@ -271,7 +271,7 @@ function GenderStrip({ gender }: GenderStripProps) {
       >
         <FigureIcon color={g.tint} size={60} />
       </div>
-      <div>
+      <div style={{ marginLeft: 28 }}>
         <Eyebrow>{L.patientGender}</Eyebrow>
         <div style={{ fontSize: 44, fontWeight: 700, color: t.ink, marginTop: 6 }}>
           {gender === "male" ? L.male : L.female}
@@ -289,10 +289,10 @@ interface GenderPanelLargeProps {
 // --- Large gender panel (Option 2) ----------------------------------------
 function GenderPanelLarge({ gender, brandColor }: GenderPanelLargeProps) {
   return (
-    <Panel style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+    <Panel style={{ display: "flex", flexDirection: "column" }}>
       <Eyebrow>{L.patientGender}</Eyebrow>
-      <Accent />
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 40 }}>
+      <div style={{ marginTop: 28 }}><Accent /></div>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
         {gender ? (
           <>
             <div
@@ -304,7 +304,7 @@ function GenderPanelLarge({ gender, brandColor }: GenderPanelLargeProps) {
             >
               <FigureIcon color={brandColor ? t.primary : GENDER[gender].tint} size={170} />
             </div>
-            <div style={{ fontSize: 60, fontWeight: 700, color: t.ink, letterSpacing: 2 }}>
+            <div style={{ fontSize: 60, fontWeight: 700, color: t.ink, letterSpacing: 2, marginTop: 40 }}>
               {gender === "male" ? L.male : L.female}
             </div>
           </>
@@ -333,7 +333,7 @@ function CheckIcon({ color, size = 170 }: CheckIconProps) {
 
 function AvailablePanel() {
   return (
-    <Panel style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 48 }}>
+    <Panel style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
       <div
         style={{
           width: 320, height: 320, borderRadius: 999, background: "#E6F4EA",
@@ -342,7 +342,7 @@ function AvailablePanel() {
       >
         <CheckIcon color={t.available} size={180} />
       </div>
-      <div style={{ textAlign: "center" }}>
+      <div style={{ textAlign: "center", marginTop: 48 }}>
         <div style={{ fontSize: 64, fontWeight: 800, color: t.ink, letterSpacing: 2, textTransform: "uppercase" }}>
           {L.available}
         </div>
@@ -418,7 +418,7 @@ function DoorDisplay({ variant, occupied, gender, physician, brandColor, onLogoC
           flex: 1,
           display: "grid",
           gridTemplateColumns: "1fr 1fr",
-          gap: t.gutter,
+          gridGap: t.gutter,
           padding: t.gutter,
           paddingTop: 0,
         }}
@@ -428,14 +428,14 @@ function DoorDisplay({ variant, occupied, gender, physician, brandColor, onLogoC
         {!occupied ? (
           <AvailablePanel />
         ) : variant === "doctor" ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: t.gutter }}>
+          <div style={{ display: "flex", flexDirection: "column" }}>
             <Panel style={{ flex: 1 }}>
               <Eyebrow>{L.attendingPhysician}</Eyebrow>
               <div style={{ marginTop: 44 }}>
                 <PhysicianRow physician={safePhysician} />
               </div>
             </Panel>
-            <Panel style={{ paddingTop: 40, paddingBottom: 40 }}>
+            <Panel style={{ paddingTop: 40, paddingBottom: 40, marginTop: t.gutter }}>
               <GenderStrip gender={safeGender} />
             </Panel>
           </div>
