@@ -1,4 +1,4 @@
-import React, { useState, useLayoutEffect } from "react";
+import React, { useState, useRef, useLayoutEffect } from "react";
 
 import burjeelLogo from "./burjeel_logo.png";
 
@@ -82,8 +82,33 @@ interface StatusPillProps {
 }
 
 function StatusPill({ occupied }: StatusPillProps) {
+  const timerRef = useRef<any>(null);
+
+  const startHold = () => {
+    // Clear any existing timer just in case
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    // Set timer to reload page after 2 seconds of continuous press
+    timerRef.current = setTimeout(() => {
+      window.location.reload();
+    }, 2000);
+  };
+
+  const endHold = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
   return (
     <span
+      onMouseDown={startHold}
+      onMouseUp={endHold}
+      onMouseLeave={endHold}
+      onTouchStart={startHold}
+      onTouchEnd={endHold}
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -94,7 +119,11 @@ function StatusPill({ occupied }: StatusPillProps) {
         fontWeight: 600,
         padding: "14px 34px",
         borderRadius: 999,
+        cursor: "pointer",
+        userSelect: "none",
+        WebkitUserSelect: "none", // For iOS WebView selection prevention
       }}
+      title="Hold to refresh screen"
     >
       <span
         style={{
