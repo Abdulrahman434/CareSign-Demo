@@ -181,15 +181,79 @@ interface RoomInfoPanelProps {
 }
 
 // --- Room info (left column) ----------------------------------------------
-function RoomInfoPanel({ room, roomType }: RoomInfoPanelProps) {
+function RoomInfoPanel({ room: initialRoom, roomType }: RoomInfoPanelProps) {
+  const [room, setRoom] = useState(initialRoom);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editVal, setEditVal] = useState(initialRoom);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isEditing]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      setRoom(editVal);
+      setIsEditing(false);
+    } else if (e.key === "Escape") {
+      setEditVal(room);
+      setIsEditing(false);
+    }
+  };
+
+  const handleBlur = () => {
+    setRoom(editVal);
+    setIsEditing(false);
+  };
+
   return (
     <Panel style={{ display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
       <Eyebrow>{L.roomInfo}</Eyebrow>
       <div style={{ marginTop: 32 }}><Accent /></div>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", paddingBottom: 100 }}>
-        <div style={{ fontSize: 190, fontWeight: 800, color: t.primary, lineHeight: 1 }}>
-          {room}
-        </div>
+        {isEditing ? (
+          <input
+            ref={inputRef}
+            type="text"
+            value={editVal}
+            onChange={(e) => setEditVal(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onBlur={handleBlur}
+            style={{
+              fontSize: 140,
+              fontWeight: 800,
+              color: t.primary,
+              width: "80%",
+              textAlign: "center",
+              border: `2px solid ${t.primary}`,
+              borderRadius: 8,
+              outline: "none",
+              background: "#FFF",
+              padding: 0,
+              lineHeight: 1,
+            }}
+          />
+        ) : (
+          <div
+            onDoubleClick={() => setIsEditing(true)}
+            onTouchEnd={(e) => {
+              // Simple double tap detection
+              const now = Date.now();
+              const lastTap = (e.currentTarget as any).lastTap || 0;
+              if (now - lastTap < 300) {
+                setIsEditing(true);
+              }
+              (e.currentTarget as any).lastTap = now;
+            }}
+            style={{ fontSize: 190, fontWeight: 800, color: t.primary, lineHeight: 1, cursor: "pointer" }}
+            title="Double click or double tap to edit"
+          >
+            {room}
+          </div>
+        )}
         <div style={{ fontSize: 86, fontWeight: 700, color: t.ink, marginTop: 28, lineHeight: 1.05 }}>
           {roomType}
         </div>
