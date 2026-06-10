@@ -183,10 +183,10 @@ interface RoomInfoPanelProps {
 // --- Room info (left column) ----------------------------------------------
 function RoomInfoPanel({ room, roomType }: RoomInfoPanelProps) {
   return (
-    <Panel style={{ display: "flex", flexDirection: "column" }}>
+    <Panel style={{ display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
       <Eyebrow>{L.roomInfo}</Eyebrow>
       <div style={{ marginTop: 32 }}><Accent /></div>
-      <div style={{ marginTop: 32 }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
         <div style={{ fontSize: 190, fontWeight: 800, color: t.primary, lineHeight: 1 }}>
           {room}
         </div>
@@ -538,6 +538,16 @@ export default function App() {
   const [showControls, setShowControls] = useState(false);
 
   const physician = { name: "Dr. Abdulrahman Abdulhalim", specialty: L.internalMedicine };
+
+  React.useEffect(() => {
+    try {
+      // @ts-ignore
+      if (window.CareSignLed) {
+        // @ts-ignore
+        occupied ? window.CareSignLed.occupied() : window.CareSignLed.available();
+      }
+    } catch (_) { /* normal browser: no bridge, ignore */ }
+  }, [occupied]);
 
   const Btn = ({ active, onClick, children }: BtnProps) => (
     <button
