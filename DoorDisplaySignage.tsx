@@ -1,0 +1,671 @@
+import React, { useState, useRef, useLayoutEffect } from "react";
+
+// @ts-ignore
+import burjeelLogo from "./burjeel_logo.png";
+
+/**
+ * CareInn — Door Display Signage (first draft)
+ * --------------------------------------------------------------------------
+ * Concept mirror of demo.careinn.com, intended for the CT repo.
+ * Authored at a FIXED 1920x1080 (landscape, Full HD) — the target kiosk size.
+ *
+ * In CT this would consume the live theme via `const t = useTheme()` from
+ * ThemeContext.tsx and labels via `const { tr, dir } = useLocale()`.
+ * Here `t` and `L` are inlined so the draft is self-contained and previewable.
+ *
+ * Three cases (per the brief):
+ *   1. No info     -> status "Available", no physician, no patient
+ *   2. With doctor  -> Option 1 layout (Room + Physician + small gender)
+ *   3. With patient -> Option 2 layout (Room + large gender panel)
+ *
+ * The <FitScaler> wrapper only exists for previewing the 1920x1080 board
+ * inside a narrow viewport. In production the board renders at full size.
+ * --------------------------------------------------------------------------
+ */
+
+// --- Canvas (locked) -------------------------------------------------------
+const CANVAS = { w: 1920, h: 1080 };
+
+// --- Theme tokens (maps 1:1 to CT ThemeContext `t.*`) ----------------------
+const t = {
+  primary: "#871C55",      // Burjeel burgundy  -> t.primary
+  primaryDeep: "#6E0F2C",  //                   -> t.primaryDeep
+  ink: "#1A1A1A",          //                   -> t.ink
+  muted: "#9A9AA0",        //                   -> t.muted
+  surface: "#FFFFFF",      //                   -> t.surface
+  occupied: "#E0533D",     // status dot (red)
+  available: "#34A853",    // status dot (green)
+  radiusMd: 26,            //                   -> t.radiusMd
+  gutter: 28,              // burgundy frame gap between panels
+};
+
+// --- Gender presentation ---------------------------------------------------
+const GENDER = {
+  male: { tintBg: "#E8F2FB", tint: "#2F80C4" },
+  female: { tintBg: "#FBE9F1", tint: "#D94F8C" },
+};
+
+// --- Labels (maps to useLocale tr() keys; en/ar/ur later) ------------------
+const L = {
+  occupied: "Occupied",
+  available: "Available",
+  roomInfo: "ROOM INFO",
+  attendingPhysician: "ATTENDING PHYSICIAN",
+  patientGender: "PATIENT GENDER",
+  internalMedicine: "Internal Medicine",
+  noPhysician: "No Physician Assigned",
+  noPatient: "No Patient",
+  male: "MALE",
+  female: "FEMALE",
+  readyForAdmission: "Ready for admission",
+};
+
+interface FigureIconProps {
+  color: string;
+  size?: number;
+}
+
+// --- Restroom-style figure, tintable ---------------------------------------
+function FigureIcon({ color, size = 60 }: FigureIconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="6" r="3.1" fill={color} />
+      <path
+        d="M7.2 21.5 C7.2 14.6 8.7 10.8 12 10.8 C15.3 10.8 16.8 14.6 16.8 21.5 Z"
+        fill={color}
+      />
+    </svg>
+  );
+}
+
+interface StatusPillProps {
+  occupied: boolean;
+}
+
+function StatusPill({ occupied }: StatusPillProps) {
+  return (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 14,
+        background: t.surface,
+        color: t.ink,
+        fontSize: 30,
+        fontWeight: 600,
+        padding: "14px 34px",
+        borderRadius: 999,
+      }}
+    >
+      <span
+        style={{
+          width: 16,
+          height: 16,
+          borderRadius: 999,
+          background: occupied ? t.occupied : t.available,
+        }}
+      />
+      {occupied ? L.occupied : L.available}
+    </span>
+  );
+}
+
+interface EyebrowProps {
+  children: React.ReactNode;
+}
+
+function Eyebrow({ children }: EyebrowProps) {
+  return (
+    <div
+      style={{
+        fontSize: 24,
+        fontWeight: 700,
+        letterSpacing: 3,
+        color: t.muted,
+        textTransform: "uppercase",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Accent() {
+  return <div style={{ height: 4, width: 72, background: t.primary, borderRadius: 4 }} />;
+}
+
+interface PanelProps {
+  children: React.ReactNode;
+  style?: React.CSSProperties;
+}
+
+function Panel({ children, style }: PanelProps) {
+  return (
+    <div style={{ background: t.surface, borderRadius: t.radiusMd, padding: 56, ...style }}>
+      {children}
+    </div>
+  );
+}
+
+interface RoomInfoPanelProps {
+  room: string;
+  roomType: string;
+}
+
+// --- Room info (left column) ----------------------------------------------
+function RoomInfoPanel({ room, roomType }: RoomInfoPanelProps) {
+  return (
+    <Panel style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+      <Eyebrow>{L.roomInfo}</Eyebrow>
+      <Accent />
+      <div>
+        <div style={{ fontSize: 190, fontWeight: 800, color: t.primary, lineHeight: 1 }}>
+          {room}
+        </div>
+        <div style={{ fontSize: 86, fontWeight: 700, color: t.ink, marginTop: 28, lineHeight: 1.05 }}>
+          {roomType}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+interface Physician {
+  name: string;
+  specialty: string;
+  photo?: string;
+}
+
+interface PhysicianRowProps {
+  physician: Physician | null;
+}
+
+// --- Physician (Option 1 top-right) ---------------------------------------
+function PhysicianRow({ physician }: PhysicianRowProps) {
+  if (!physician) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 150 }}>
+        <span style={{ color: t.muted, fontSize: 34 }}>{L.noPhysician}</span>
+      </div>
+    );
+  }
+  const initials = physician.name
+    .replace(/^Dr\.?\s*/i, "")
+    .split(" ")
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("");
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 36 }}>
+      {physician.photo ? (
+        <img src={physician.photo} alt="" style={{ width: 150, height: 150, borderRadius: 999, objectFit: "cover" }} />
+      ) : (
+        <div
+          style={{
+            width: 150, height: 150, borderRadius: 999,
+            background: "#FBE9F1", color: t.primary,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontWeight: 700, fontSize: 48,
+          }}
+        >
+          {initials}
+        </div>
+      )}
+      <div>
+        <div style={{ fontSize: 48, fontWeight: 700, color: t.ink, lineHeight: 1.1 }}>{physician.name}</div>
+        <div style={{ fontSize: 32, color: t.primary, marginTop: 10 }}>{physician.specialty}</div>
+      </div>
+    </div>
+  );
+}
+
+interface GenderStripProps {
+  gender: "male" | "female" | null;
+}
+
+// --- Small gender strip (Option 1 bottom-right) ---------------------------
+function GenderStrip({ gender }: GenderStripProps) {
+  if (!gender) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 110 }}>
+        <span style={{ color: t.muted, fontSize: 32 }}>{L.noPatient}</span>
+      </div>
+    );
+  }
+  const g = GENDER[gender];
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
+      <div
+        style={{
+          width: 110, height: 110, borderRadius: 999, background: g.tintBg,
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}
+      >
+        <FigureIcon color={g.tint} size={60} />
+      </div>
+      <div>
+        <Eyebrow>{L.patientGender}</Eyebrow>
+        <div style={{ fontSize: 44, fontWeight: 700, color: t.ink, marginTop: 6 }}>
+          {gender === "male" ? L.male : L.female}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface GenderPanelLargeProps {
+  gender: "male" | "female" | null;
+  brandColor?: boolean;
+}
+
+// --- Large gender panel (Option 2) ----------------------------------------
+function GenderPanelLarge({ gender, brandColor }: GenderPanelLargeProps) {
+  return (
+    <Panel style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+      <Eyebrow>{L.patientGender}</Eyebrow>
+      <Accent />
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 40 }}>
+        {gender ? (
+          <>
+            <div
+              style={{
+                width: 300, height: 300, borderRadius: 999,
+                background: brandColor ? "#FBE9F1" : GENDER[gender].tintBg,
+                display: "flex", alignItems: "center", justifyContent: "center",
+              }}
+            >
+              <FigureIcon color={brandColor ? t.primary : GENDER[gender].tint} size={170} />
+            </div>
+            <div style={{ fontSize: 60, fontWeight: 700, color: t.ink, letterSpacing: 2 }}>
+              {gender === "male" ? L.male : L.female}
+            </div>
+          </>
+        ) : (
+          <span style={{ color: t.muted, fontSize: 40 }}>{L.noPatient}</span>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+interface CheckIconProps {
+  color: string;
+  size?: number;
+}
+
+// --- Available state (fills the whole right column) ------------------------
+function CheckIcon({ color, size = 170 }: CheckIconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
+  );
+}
+
+function AvailablePanel() {
+  return (
+    <Panel style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 48 }}>
+      <div
+        style={{
+          width: 320, height: 320, borderRadius: 999, background: "#E6F4EA",
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}
+      >
+        <CheckIcon color={t.available} size={180} />
+      </div>
+      <div style={{ textAlign: "center" }}>
+        <div style={{ fontSize: 64, fontWeight: 800, color: t.ink, letterSpacing: 2, textTransform: "uppercase" }}>
+          {L.available}
+        </div>
+        <div style={{ fontSize: 30, color: t.muted, marginTop: 14 }}>{L.readyForAdmission}</div>
+      </div>
+    </Panel>
+  );
+}
+
+interface DoorDisplayProps {
+  variant: "doctor" | "gender";
+  occupied: boolean;
+  gender: "male" | "female";
+  physician: Physician | null;
+  brandColor: boolean;
+  onLogoClick?: () => void;
+}
+
+// --- The signage board (FIXED 1920x1080) -----------------------------------
+function DoorDisplay({ variant, occupied, gender, physician, brandColor, onLogoClick }: DoorDisplayProps) {
+  const safeGender = occupied ? gender : null;
+  const safePhysician = occupied ? physician : null;
+
+  return (
+    <div
+      style={{
+        width: CANVAS.w,
+        height: CANVAS.h,
+        background: t.primary,
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
+        fontFamily: "system-ui, sans-serif",
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          height: 150,
+          flex: "0 0 150px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "0 56px",
+        }}
+      >
+        <div
+          onClick={onLogoClick}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            cursor: "pointer",
+            userSelect: "none",
+            transition: "opacity 0.2s ease",
+          }}
+          title="Click to toggle controls"
+        >
+          <img
+            src={burjeelLogo}
+            alt="Burjeel Logo"
+            style={{
+              height: 80,
+              objectFit: "contain",
+            }}
+          />
+        </div>
+        <StatusPill occupied={occupied} />
+      </div>
+
+      {/* Body — burgundy frame shows through the gutters */}
+      <div
+        style={{
+          flex: 1,
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: t.gutter,
+          padding: t.gutter,
+          paddingTop: 0,
+        }}
+      >
+        <RoomInfoPanel room="305" roomType="Suite Room" />
+
+        {!occupied ? (
+          <AvailablePanel />
+        ) : variant === "doctor" ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: t.gutter }}>
+            <Panel style={{ flex: 1 }}>
+              <Eyebrow>{L.attendingPhysician}</Eyebrow>
+              <div style={{ marginTop: 44 }}>
+                <PhysicianRow physician={safePhysician} />
+              </div>
+            </Panel>
+            <Panel style={{ paddingTop: 40, paddingBottom: 40 }}>
+              <GenderStrip gender={safeGender} />
+            </Panel>
+          </div>
+        ) : (
+          <GenderPanelLarge gender={safeGender} brandColor={brandColor} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface FitScalerProps {
+  children: React.ReactNode;
+}
+
+// --- Scales the 1920x1080 board to fit the viewport dimensions --------------------
+function FitScaler({ children }: FitScalerProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [dimensions, setDimensions] = useState({ scale: 0.35, w: 0, h: 0 });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const update = () => {
+      const parentWidth = window.innerWidth;
+      const parentHeight = window.innerHeight;
+
+      // Calculate scale to fit both width and height (contain)
+      const scaleX = parentWidth / CANVAS.w;
+      const scaleY = parentHeight / CANVAS.h;
+      const scale = Math.min(scaleX, scaleY);
+
+      setDimensions({
+        scale,
+        w: CANVAS.w * scale,
+        h: CANVAS.h * scale,
+      });
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      style={{
+        width: "100vw",
+        height: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "#6E0F2C", // Dark primary deep color for premium letterboxing
+        overflow: "hidden",
+        position: "fixed",
+        top: 0,
+        left: 0,
+        zIndex: 1,
+      }}
+    >
+      <div
+        style={{
+          width: CANVAS.w,
+          height: CANVAS.h,
+          transformOrigin: "center center",
+          transform: `scale(${dimensions.scale})`,
+          flexShrink: 0,
+          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.5)",
+          borderRadius: t.radiusMd,
+          overflow: "hidden",
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface BtnProps {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}
+
+interface LblProps {
+  children: React.ReactNode;
+}
+
+// --- Preview harness (controls are NOT part of the component) --------------
+export default function App() {
+  const [variant, setVariant] = useState<"doctor" | "gender">("doctor");
+  const [occupied, setOccupied] = useState(true);
+  const [gender, setGender] = useState<"male" | "female">("male");
+  const [brandColor, setBrandColor] = useState(false);
+  const [showControls, setShowControls] = useState(false);
+
+  const physician = { name: "Dr. Abdulrahman Abdulhalim", specialty: L.internalMedicine };
+
+  const Btn = ({ active, onClick, children }: BtnProps) => (
+    <button
+      onClick={onClick}
+      style={{
+        padding: "8px 16px",
+        borderRadius: 999,
+        border: "none",
+        background: active ? t.primary : "rgba(0, 0, 0, 0.05)",
+        color: active ? "#FFF" : t.ink,
+        fontSize: 13,
+        fontWeight: 600,
+        cursor: "pointer",
+        transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
+        boxShadow: active ? "0 4px 10px rgba(135, 28, 85, 0.3)" : "none",
+      }}
+    >
+      {children}
+    </button>
+  );
+
+  const Lbl = ({ children }: LblProps) => (
+    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.6, color: t.muted, textTransform: "uppercase", marginBottom: 4 }}>
+      {children}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Keyframe animations */}
+      <style>{`
+        @keyframes slideDown {
+          from { transform: translateY(-100%); opacity: 0; }
+          to { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+      `}</style>
+
+      {showControls && (
+        <>
+          {/* Backdrop layer. Clicking here closes the control panel */}
+          <div
+            onClick={() => setShowControls(false)}
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              width: "100vw",
+              height: "100vh",
+              background: "rgba(0, 0, 0, 0.5)",
+              backdropFilter: "blur(6px)",
+              WebkitBackdropFilter: "blur(6px)",
+              zIndex: 99,
+              cursor: "pointer",
+              animation: "fadeIn 0.2s ease",
+            }}
+          />
+
+          {/* Settings Dropdown Overlay */}
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              zIndex: 100,
+              background: "rgba(255, 255, 255, 0.9)",
+              backdropFilter: "blur(20px)",
+              WebkitBackdropFilter: "blur(20px)",
+              borderBottom: "1px solid rgba(0, 0, 0, 0.08)",
+              boxShadow: "0 20px 40px rgba(0, 0, 0, 0.15)",
+              padding: "28px 56px",
+              display: "flex",
+              justifyContent: "center",
+              animation: "slideDown 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          >
+            <div style={{ width: "100%", maxWidth: 1200, display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 32 }}>
+                {/* Layout */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <Lbl>Layout</Lbl>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Btn active={variant === "doctor"} onClick={() => setVariant("doctor")}>Option 1 · Doctor</Btn>
+                    <Btn active={variant === "gender"} onClick={() => setVariant("gender")}>Option 2 · Gender</Btn>
+                  </div>
+                </div>
+
+                {/* Occupancy */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <Lbl>Occupancy</Lbl>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Btn active={occupied} onClick={() => setOccupied(true)}>Occupied</Btn>
+                    <Btn active={!occupied} onClick={() => setOccupied(false)}>Available (no info)</Btn>
+                  </div>
+                </div>
+
+                {/* Patient Gender */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: occupied ? 1 : 0.4, pointerEvents: occupied ? "auto" : "none" }}>
+                  <Lbl>Patient gender</Lbl>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Btn active={gender === "male"} onClick={() => setGender("male")}>Male</Btn>
+                    <Btn active={gender === "female"} onClick={() => setGender("female")}>Female</Btn>
+                  </div>
+                </div>
+
+                {/* Icon Color */}
+                {variant === "gender" && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <Lbl>Icon color (Option 2.1)</Lbl>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <Btn active={!brandColor} onClick={() => setBrandColor(false)}>Gendered</Btn>
+                      <Btn active={brandColor} onClick={() => setBrandColor(true)}>Brand</Btn>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Close/Apply Action */}
+              <div>
+                <button
+                  onClick={() => setShowControls(false)}
+                  style={{
+                    padding: "12px 28px",
+                    borderRadius: 999,
+                    background: t.primary,
+                    color: "#FFF",
+                    border: "none",
+                    fontSize: 14,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    boxShadow: "0 4px 14px rgba(135, 28, 85, 0.4)",
+                    transition: "transform 0.1s ease",
+                  }}
+                  onMouseDown={(e) => (e.currentTarget.style.transform = "scale(0.95)")}
+                  onMouseUp={(e) => (e.currentTarget.style.transform = "scale(1)")}
+                >
+                  Apply & Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Scaled Full-Screen Preview */}
+      <FitScaler>
+        <DoorDisplay
+          variant={variant}
+          occupied={occupied}
+          gender={gender}
+          physician={physician}
+          brandColor={brandColor}
+          onLogoClick={() => setShowControls(prev => !prev)}
+        />
+      </FitScaler>
+    </>
+  );
+}
