@@ -492,8 +492,11 @@ function SignageStage({ children }: SignageStageProps) {
     <div
       style={{
         position: "fixed",
-        inset: 0,
-        background: t.primary, // Burgundy background as specified
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        background: t.primary,
         overflow: "hidden",
         zIndex: 1,
       }}
