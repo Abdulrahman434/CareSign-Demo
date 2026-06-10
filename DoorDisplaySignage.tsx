@@ -457,9 +457,14 @@ function SignageStage({ children }: SignageStageProps) {
 
   useLayoutEffect(() => {
     const update = () => {
-      // Use visualViewport width/height if available, otherwise fallback to innerWidth/innerHeight
-      const parentWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
-      const parentHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      let parentWidth = window.innerWidth;
+      let parentHeight = window.innerHeight;
+
+      // Use visualViewport if valid and available
+      if (window.visualViewport) {
+        if (window.visualViewport.width > 0) parentWidth = window.visualViewport.width;
+        if (window.visualViewport.height > 0) parentHeight = window.visualViewport.height;
+      }
 
       // Calculate scale to fit both width and height (contain)
       const scaleX = parentWidth / CANVAS.w;
@@ -488,9 +493,6 @@ function SignageStage({ children }: SignageStageProps) {
       style={{
         position: "fixed",
         inset: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
         background: t.primary, // Burgundy background as specified
         overflow: "hidden",
         zIndex: 1,
@@ -498,10 +500,13 @@ function SignageStage({ children }: SignageStageProps) {
     >
       <div
         style={{
+          position: "absolute",
+          top: "50%",
+          left: "50%",
           width: CANVAS.w,
           height: CANVAS.h,
+          transform: `translate(-50%, -50%) scale(${scale})`,
           transformOrigin: "center center",
-          transform: `scale(${scale})`,
           flexShrink: 0,
         }}
       >
