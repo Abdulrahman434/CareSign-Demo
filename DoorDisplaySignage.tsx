@@ -186,7 +186,7 @@ function RoomInfoPanel({ room, roomType }: RoomInfoPanelProps) {
     <Panel style={{ display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
       <Eyebrow>{L.roomInfo}</Eyebrow>
       <div style={{ marginTop: 32 }}><Accent /></div>
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", paddingBottom: 100 }}>
         <div style={{ fontSize: 190, fontWeight: 800, color: t.primary, lineHeight: 1 }}>
           {room}
         </div>
