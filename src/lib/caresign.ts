@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 
 export const CARESIGN = {
-  baseUrl: "/api",
+  baseUrl: "/api/proxy",
   deviceId: "ad18fea69141759c",
   pollMs: 30000,
 };
