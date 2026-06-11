@@ -8,18 +8,9 @@
 import { useEffect, useState } from "react";
 
 export const CARESIGN = {
-  baseUrl: "http://control.careinn.com",
+  baseUrl: "/api/his",
+  deviceId: "ad18fea69141759c",
   pollMs: 30000,
-  configs: [
-    {
-      apiKey: "e5fc249d-6f21-4f74-a959-dfa22adf6893",
-      deviceId: "ad18fea69141759c",
-    },
-    {
-      apiKey: "efc9bcbf-6951-436a-8694-c13cc6f30913",
-      deviceId: "ad18fea69141759c",
-    }
-  ]
 };
 
 const ATTRS = [
@@ -44,18 +35,19 @@ export const FALLBACK: SignageData = {
   physician: { name: "Dr. Abdulrahman Abdulhalim", specialty: "Internal Medicine" },
 };
 
-async function getJson(path: string, apiKey: string): Promise<any> {
-  const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(`${CARESIGN.baseUrl}${path}${sep}apikey=${apiKey}`, {
-    cache: "no-store",
-  });
+async function getJson(path: string): Promise<any> {
+  const res = await fetch(`${CARESIGN.baseUrl}${path}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`${path} -> ${res.status}`);
   return res.json();
 }
 
-async function getDeviceForConfig(config: { apiKey: string; deviceId: string }): Promise<any | null> {
-  const devices = await getJson("/caresign/curd/", config.apiKey);
-  return devices.find((d: any) => d.device_id === config.deviceId) || null;
+async function getMyDevice(): Promise<any | null> {
+  const devices = await getJson("/caresign/curd/");
+  return devices.find((d: any) => d.device_id === CARESIGN.deviceId) || null;
+}
+
+async function getAdmission(referenceId: string | number): Promise<any> {
+  return getJson(`/hl7/httpreceiver/?reference_id=${referenceId}&attributes=${ATTRS}`);
 }
 
 // NOTE A: receiver is keyed by reference_id, but the tablet only knows room/bed.
@@ -90,43 +82,29 @@ function isDischarge(mh: any): boolean {
 }
 
 async function load(): Promise<SignageData> {
-  let lastError: any = null;
+  const device = await getMyDevice();
+  if (!device) return FALLBACK;
 
-  for (const config of CARESIGN.configs) {
-    try {
-      const device = await getDeviceForConfig(config);
-      if (!device) continue;
+  const room = device.room_no || FALLBACK.room;
+  const roomType = device.caresign_type?.caresign_type || FALLBACK.roomType;
 
-      const room = device.room_no || FALLBACK.room;
-      const roomType = device.caresign_type?.caresign_type || FALLBACK.roomType;
+  const refId = resolveReferenceId(device);
+  if (refId == null) return { room, roomType, occupied: false, gender: null, physician: null };
 
-      const refId = resolveReferenceId(device);
-      if (refId == null) return { room, roomType, occupied: false, gender: null, physician: null };
-
-      let physician: SignageData["physician"] = null;
-      let gender: SignageData["gender"] = null;
-      let occupied = true;
-      try {
-        const adm = await getJson(`/hl7/httpreceiver/?reference_id=${refId}&attributes=${ATTRS}`, config.apiKey);
-        if (isDischarge(adm.mh_message_type)) occupied = false;
-        if (occupied) {
-          physician = formatDoctor(adm.pv_attending_doctor);
-          gender = toGender(adm.pid_administrative_sex);
-        }
-      } catch (e) {
-        console.warn("[caresign] admission fetch failed", e);
-      }
-      return { room, roomType, occupied, gender, physician };
-    } catch (e) {
-      lastError = e;
-      console.warn(`[caresign] config with apiKey ${config.apiKey} failed:`, e);
+  let physician: SignageData["physician"] = null;
+  let gender: SignageData["gender"] = null;
+  let occupied = true;
+  try {
+    const adm = await getAdmission(refId);
+    if (isDischarge(adm.mh_message_type)) occupied = false;
+    if (occupied) {
+      physician = formatDoctor(adm.pv_attending_doctor);
+      gender = toGender(adm.pid_administrative_sex);
     }
+  } catch (e) {
+    console.warn("[caresign] admission fetch failed", e);
   }
-
-  if (lastError) {
-    throw lastError;
-  }
-  return FALLBACK;
+  return { room, roomType, occupied, gender, physician };
 }
 
 export function useCareSignDevice(): SignageData {
