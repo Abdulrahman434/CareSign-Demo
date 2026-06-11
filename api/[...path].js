@@ -1,10 +1,17 @@
-// Server-side proxy: browser -> (https, same-origin) -> here -> (http) upstream.
+// Server-side proxy: browser -> (https, same-origin) -> here -> (https) upstream.
 // Removes the mixed-content + CORS wall and keeps the apikey off the client.
 export default async function handler(req, res) {
   const raw = req.query.path || [];
-  const segments = (Array.isArray(raw) ? raw : [raw]).filter(Boolean).join("/");
+  let segments = (Array.isArray(raw) ? raw : [raw]).filter(Boolean);
 
-  const url = new URL(`https://control.careinn.com/api/${segments}/`);
+  // If the request came through the /api/his prefix, strip the leading "his" segment
+  if (segments[0] === "his") {
+    segments = segments.slice(1);
+  }
+
+  const path = segments.join("/");
+  const url = new URL(`https://control.careinn.com/api/${path}/`);
+  
   for (const [k, v] of Object.entries(req.query)) {
     if (k === "path") continue;
     url.searchParams.set(k, String(v));

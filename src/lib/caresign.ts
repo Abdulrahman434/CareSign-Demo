@@ -43,7 +43,7 @@ async function getJson(path: string): Promise<any> {
 
 async function getMyDevice(): Promise<any | null> {
   const devices = await getJson("/caresign/curd/");
-  return devices.find((d: any) => d.device_id === CARESIGN.deviceId) || null;
+  return (devices && devices.length > 0) ? devices[0] : null;
 }
 
 async function getAdmission(referenceId: string | number): Promise<any> {
