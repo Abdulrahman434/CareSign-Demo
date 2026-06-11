@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 
 export const CARESIGN = {
-  baseUrl: "/api/proxy",
+  proxyUrl: "/api/proxy",
   deviceId: "ad18fea69141759c",
   pollMs: 30000,
 };
@@ -35,19 +35,29 @@ export const FALLBACK: SignageData = {
   physician: { name: "Dr. Abdulrahman Abdulhalim", specialty: "Internal Medicine" },
 };
 
-async function getJson(path: string): Promise<any> {
-  const res = await fetch(`${CARESIGN.baseUrl}${path}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`${path} -> ${res.status}`);
+async function proxyFetch(upstreamPath: string, extraParams?: Record<string, string>): Promise<any> {
+  const url = new URL(CARESIGN.proxyUrl, window.location.origin);
+  url.searchParams.set("path", upstreamPath);
+  if (extraParams) {
+    for (const [k, v] of Object.entries(extraParams)) {
+      url.searchParams.set(k, v);
+    }
+  }
+  const res = await fetch(url.toString(), { cache: "no-store" });
+  if (!res.ok) throw new Error(`${upstreamPath} -> ${res.status}`);
   return res.json();
 }
 
 async function getMyDevice(): Promise<any | null> {
-  const devices = await getJson("/caresign/curd/");
+  const devices = await proxyFetch("caresign/curd/");
   return (devices && devices.length > 0) ? devices[0] : null;
 }
 
 async function getAdmission(referenceId: string | number): Promise<any> {
-  return getJson(`/hl7/httpreceiver/?reference_id=${referenceId}&attributes=${ATTRS}`);
+  return proxyFetch("hl7/httpreceiver/", {
+    reference_id: String(referenceId),
+    attributes: ATTRS,
+  });
 }
 
 // NOTE A: receiver is keyed by reference_id, but the tablet only knows room/bed.
