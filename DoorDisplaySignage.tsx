@@ -1,6 +1,7 @@
-import React, { useState, useRef, useLayoutEffect } from "react";
+import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 
 import burjeelLogo from "./burjeel_logo.png";
+import { FALLBACK } from "@/lib/caresign";
 
 /**
  * CareInn — Door Display Signage (first draft)
@@ -186,6 +187,11 @@ function RoomInfoPanel({ room: initialRoom, roomType }: RoomInfoPanelProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editVal, setEditVal] = useState(initialRoom);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setRoom(initialRoom);
+    setEditVal(initialRoom);
+  }, [initialRoom]);
 
   useLayoutEffect(() => {
     if (isEditing && inputRef.current) {
@@ -419,14 +425,25 @@ function AvailablePanel() {
 interface DoorDisplayProps {
   variant: "doctor" | "gender";
   occupied: boolean;
-  gender: "male" | "female";
+  gender: "male" | "female" | null;
   physician: Physician | null;
-  brandColor: boolean;
+  brandColor?: boolean;
   onLogoClick?: () => void;
+  room?: string;
+  roomType?: string;
 }
 
 // --- The signage board (FIXED 1920x1080) -----------------------------------
-function DoorDisplay({ variant, occupied, gender, physician, brandColor, onLogoClick }: DoorDisplayProps) {
+export function DoorDisplay({
+  variant,
+  occupied,
+  gender,
+  physician,
+  brandColor = false,
+  onLogoClick,
+  room = FALLBACK.room,
+  roomType = FALLBACK.roomType,
+}: DoorDisplayProps) {
   const safeGender = occupied ? gender : null;
   const safePhysician = occupied ? physician : null;
 
@@ -487,7 +504,7 @@ function DoorDisplay({ variant, occupied, gender, physician, brandColor, onLogoC
           paddingTop: 0,
         }}
       >
-        <RoomInfoPanel room="305" roomType="Suite Room" />
+        <RoomInfoPanel room={room} roomType={roomType} />
 
         {!occupied ? (
           <AvailablePanel />
@@ -516,7 +533,7 @@ interface SignageStageProps {
 }
 
 // --- Scales the fixed 1920x1080 board to fit the viewport dimensions --------------------
-function SignageStage({ children }: SignageStageProps) {
+export function SignageStage({ children }: SignageStageProps) {
   const [scale, setScale] = useState(1);
 
   useLayoutEffect(() => {

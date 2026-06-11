@@ -18,7 +18,12 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
   },
-  "include": ["DoorDisplaySignage.tsx", "main.tsx", "vite.config.ts", "vite-env.d.ts"]
+  "include": ["DoorDisplaySignage.tsx", "main.tsx", "vite-env.d.ts", "src/**/*"]
 }
