@@ -65,6 +65,9 @@ async function getAdmission(referenceId: string | number): Promise<any> {
 function resolveReferenceId(device: any): string | number | null {
   const a = device?.admit_data;
   if (!a) return null;
+  if (typeof a === "string" || typeof a === "number") {
+    return a;
+  }
   return a.reference_id ?? a.referenceId ?? a.hl7_reference_id ?? null;
 }
 

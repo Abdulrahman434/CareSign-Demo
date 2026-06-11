@@ -1,7 +1,7 @@
 import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 
 import burjeelLogo from "./burjeel_logo.png";
-import { FALLBACK } from "@/lib/caresign";
+import { FALLBACK, useCareSignDevice } from "@/lib/caresign";
 
 /**
  * CareInn — Door Display Signage (first draft)
@@ -179,10 +179,11 @@ function Panel({ children, style }: PanelProps) {
 interface RoomInfoPanelProps {
   room: string;
   roomType: string;
+  onRoomChange?: (newRoom: string) => void;
 }
 
 // --- Room info (left column) ----------------------------------------------
-function RoomInfoPanel({ room: initialRoom, roomType }: RoomInfoPanelProps) {
+function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange }: RoomInfoPanelProps) {
   const [room, setRoom] = useState(initialRoom);
   const [isEditing, setIsEditing] = useState(false);
   const [editVal, setEditVal] = useState(initialRoom);
@@ -204,6 +205,7 @@ function RoomInfoPanel({ room: initialRoom, roomType }: RoomInfoPanelProps) {
     if (e.key === "Enter") {
       setRoom(editVal);
       setIsEditing(false);
+      if (onRoomChange) onRoomChange(editVal);
     } else if (e.key === "Escape") {
       setEditVal(room);
       setIsEditing(false);
@@ -213,6 +215,7 @@ function RoomInfoPanel({ room: initialRoom, roomType }: RoomInfoPanelProps) {
   const handleBlur = () => {
     setRoom(editVal);
     setIsEditing(false);
+    if (onRoomChange) onRoomChange(editVal);
   };
 
   return (
@@ -431,6 +434,7 @@ interface DoorDisplayProps {
   onLogoClick?: () => void;
   room?: string;
   roomType?: string;
+  onRoomChange?: (newRoom: string) => void;
 }
 
 // --- The signage board (FIXED 1920x1080) -----------------------------------
@@ -443,6 +447,7 @@ export function DoorDisplay({
   onLogoClick,
   room = FALLBACK.room,
   roomType = FALLBACK.roomType,
+  onRoomChange,
 }: DoorDisplayProps) {
   const safeGender = occupied ? gender : null;
   const safePhysician = occupied ? physician : null;
@@ -504,7 +509,7 @@ export function DoorDisplay({
           paddingTop: 0,
         }}
       >
-        <RoomInfoPanel room={room} roomType={roomType} />
+        <RoomInfoPanel room={room} roomType={roomType} onRoomChange={onRoomChange} />
 
         {!occupied ? (
           <AvailablePanel />
@@ -612,13 +617,36 @@ interface LblProps {
 
 // --- Preview harness (controls are NOT part of the component) --------------
 export default function App() {
+  const isLive = 
+    window.location.hostname === 'caresign.careinn.com' ||
+    window.location.pathname === '/live' || 
+    window.location.search.includes('live');
+
+  const liveData = useCareSignDevice();
+
+  const [isOverridden, setIsOverridden] = useState(false);
   const [variant, setVariant] = useState<"doctor" | "gender">("doctor");
   const [occupied, setOccupied] = useState(true);
   const [gender, setGender] = useState<"male" | "female">("male");
   const [brandColor, setBrandColor] = useState(false);
   const [showControls, setShowControls] = useState(false);
 
-  const physician = { name: "Dr. Abdulrahman Abdulhalim", specialty: L.internalMedicine };
+  const [room, setRoom] = useState(FALLBACK.room);
+  const [roomType, setRoomType] = useState(FALLBACK.roomType);
+  const [physician, setPhysician] = useState<Physician | null>(FALLBACK.physician);
+
+  // Sync with live data if live and not overridden
+  useEffect(() => {
+    if (isLive && !isOverridden && liveData) {
+      setRoom(liveData.room);
+      setRoomType(liveData.roomType);
+      setOccupied(liveData.occupied);
+      if (liveData.gender) {
+        setGender(liveData.gender);
+      }
+      setPhysician(liveData.physician);
+    }
+  }, [liveData, isLive, isOverridden]);
 
   React.useEffect(() => {
     try {
@@ -715,8 +743,8 @@ export default function App() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <Lbl>Layout</Lbl>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={variant === "doctor"} onClick={() => setVariant("doctor")}>Option 1 · Doctor</Btn>
-                    <Btn active={variant === "gender"} onClick={() => setVariant("gender")}>Option 2 · Gender</Btn>
+                    <Btn active={variant === "doctor"} onClick={() => { setVariant("doctor"); setIsOverridden(true); }}>Option 1 · Doctor</Btn>
+                    <Btn active={variant === "gender"} onClick={() => { setVariant("gender"); setIsOverridden(true); }}>Option 2 · Gender</Btn>
                   </div>
                 </div>
 
@@ -724,8 +752,8 @@ export default function App() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <Lbl>Occupancy</Lbl>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={occupied} onClick={() => setOccupied(true)}>Occupied</Btn>
-                    <Btn active={!occupied} onClick={() => setOccupied(false)}>Available (no info)</Btn>
+                    <Btn active={occupied} onClick={() => { setOccupied(true); setIsOverridden(true); }}>Occupied</Btn>
+                    <Btn active={!occupied} onClick={() => { setOccupied(false); setIsOverridden(true); }}>Available (no info)</Btn>
                   </div>
                 </div>
 
@@ -733,8 +761,8 @@ export default function App() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: occupied ? 1 : 0.4, pointerEvents: occupied ? "auto" : "none" }}>
                   <Lbl>Patient gender</Lbl>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={gender === "male"} onClick={() => setGender("male")}>Male</Btn>
-                    <Btn active={gender === "female"} onClick={() => setGender("female")}>Female</Btn>
+                    <Btn active={gender === "male"} onClick={() => { setGender("male"); setIsOverridden(true); }}>Male</Btn>
+                    <Btn active={gender === "female"} onClick={() => { setGender("female"); setIsOverridden(true); }}>Female</Btn>
                   </div>
                 </div>
 
@@ -743,15 +771,15 @@ export default function App() {
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     <Lbl>Icon color (Option 2.1)</Lbl>
                     <div style={{ display: "flex", gap: 8 }}>
-                      <Btn active={!brandColor} onClick={() => setBrandColor(false)}>Gendered</Btn>
-                      <Btn active={brandColor} onClick={() => setBrandColor(true)}>Brand</Btn>
+                      <Btn active={!brandColor} onClick={() => { setBrandColor(false); setIsOverridden(true); }}>Gendered</Btn>
+                      <Btn active={brandColor} onClick={() => { setBrandColor(true); setIsOverridden(true); }}>Brand</Btn>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* Close/Apply Action */}
-              <div>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
                 <button
                   onClick={() => setShowControls(false)}
                   style={{
@@ -771,6 +799,11 @@ export default function App() {
                 >
                   Apply & Close
                 </button>
+                {isOverridden && (
+                  <span style={{ fontSize: 11, color: t.primary, fontWeight: 600 }}>
+                    ⚠️ Overriding API (Refresh to reset)
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -785,7 +818,13 @@ export default function App() {
           gender={gender}
           physician={physician}
           brandColor={brandColor}
+          room={room}
+          roomType={roomType}
           onLogoClick={() => setShowControls(prev => !prev)}
+          onRoomChange={(newRoom) => {
+            setRoom(newRoom);
+            setIsOverridden(true);
+          }}
         />
       </SignageStage>
     </>
