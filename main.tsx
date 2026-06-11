@@ -13,7 +13,10 @@ function LiveSignage() {
 }
 
 const Router = () => {
-  const isLive = window.location.pathname === '/live' || window.location.search.includes('live');
+  const isLive = 
+    window.location.hostname === 'caresign.careinn.com' ||
+    window.location.pathname === '/live' || 
+    window.location.search.includes('live');
   return isLive ? <LiveSignage /> : <App />;
 }
 
