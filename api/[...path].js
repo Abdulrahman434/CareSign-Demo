@@ -2,12 +2,7 @@
 // Removes the mixed-content + CORS wall and keeps the apikey off the client.
 export default async function handler(req, res) {
   const raw = req.query.path || [];
-  let segments = (Array.isArray(raw) ? raw : [raw]).filter(Boolean);
-
-  // If the request came through the /api/his prefix, strip the leading "his" segment
-  if (segments[0] === "his") {
-    segments = segments.slice(1);
-  }
+  const segments = (Array.isArray(raw) ? raw : [raw]).filter(Boolean);
 
   const path = segments.join("/");
   const url = new URL(`https://control.careinn.com/api/${path}/`);
