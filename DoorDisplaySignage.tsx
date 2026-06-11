@@ -268,18 +268,15 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
         <div style={{ fontSize: 86, fontWeight: 700, color: t.ink, marginTop: 28, lineHeight: 1.05 }}>
           {roomType}
         </div>
-        {showStatus && (
+        {showStatus && occupied && (
           <div
             style={{
               marginTop: 36,
               display: "inline-flex",
               alignItems: "center",
-              background: occupied ? "#FDE8E8" : "#E6F4EA",
-              color: occupied ? t.occupied : t.available,
+              color: t.occupied,
               fontSize: 44,
               fontWeight: 800,
-              padding: "12px 36px",
-              borderRadius: 999,
               letterSpacing: 2,
               textTransform: "uppercase",
             }}
@@ -289,11 +286,11 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
                 width: 20,
                 height: 20,
                 borderRadius: 999,
-                background: occupied ? t.occupied : t.available,
+                background: t.occupied,
                 marginRight: 16,
               }}
             />
-            {occupied ? L.occupied : L.available}
+            {L.occupied}
           </div>
         )}
       </div>
