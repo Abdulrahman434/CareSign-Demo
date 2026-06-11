@@ -180,10 +180,12 @@ interface RoomInfoPanelProps {
   room: string;
   roomType: string;
   onRoomChange?: (newRoom: string) => void;
+  occupied: boolean;
+  showStatus: boolean;
 }
 
 // --- Room info (left column) ----------------------------------------------
-function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange }: RoomInfoPanelProps) {
+function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, showStatus }: RoomInfoPanelProps) {
   const [room, setRoom] = useState(initialRoom);
   const [isEditing, setIsEditing] = useState(false);
   const [editVal, setEditVal] = useState(initialRoom);
@@ -266,6 +268,34 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange }: RoomInfoPa
         <div style={{ fontSize: 86, fontWeight: 700, color: t.ink, marginTop: 28, lineHeight: 1.05 }}>
           {roomType}
         </div>
+        {showStatus && (
+          <div
+            style={{
+              marginTop: 36,
+              display: "inline-flex",
+              alignItems: "center",
+              background: occupied ? "#FDE8E8" : "#E6F4EA",
+              color: occupied ? t.occupied : t.available,
+              fontSize: 44,
+              fontWeight: 800,
+              padding: "12px 36px",
+              borderRadius: 999,
+              letterSpacing: 2,
+              textTransform: "uppercase",
+            }}
+          >
+            <span
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: 999,
+                background: occupied ? t.occupied : t.available,
+                marginRight: 16,
+              }}
+            />
+            {occupied ? L.occupied : L.available}
+          </div>
+        )}
       </div>
     </Panel>
   );
@@ -435,6 +465,7 @@ interface DoorDisplayProps {
   room?: string;
   roomType?: string;
   onRoomChange?: (newRoom: string) => void;
+  showStatus: boolean;
 }
 
 // --- The signage board (FIXED 1920x1080) -----------------------------------
@@ -448,6 +479,7 @@ export function DoorDisplay({
   room = FALLBACK.room,
   roomType = FALLBACK.roomType,
   onRoomChange,
+  showStatus,
 }: DoorDisplayProps) {
   const safeGender = occupied ? gender : null;
   const safePhysician = occupied ? physician : null;
@@ -509,7 +541,7 @@ export function DoorDisplay({
           paddingTop: 0,
         }}
       >
-        <RoomInfoPanel room={room} roomType={roomType} onRoomChange={onRoomChange} />
+        <RoomInfoPanel room={room} roomType={roomType} onRoomChange={onRoomChange} occupied={occupied} showStatus={showStatus} />
 
         {!occupied ? (
           <AvailablePanel />
@@ -626,9 +658,9 @@ export default function App() {
 
   const [isOverridden, setIsOverridden] = useState(false);
   const [variant, setVariant] = useState<"doctor" | "gender">("doctor");
-  const [occupied, setOccupied] = useState(true);
+  const [occupied, setOccupied] = useState(false);
   const [gender, setGender] = useState<"male" | "female">("male");
-  const [brandColor, setBrandColor] = useState(false);
+  const [showStatus, setShowStatus] = useState(true);
   const [showControls, setShowControls] = useState(false);
 
   const [room, setRoom] = useState(FALLBACK.room);
@@ -766,16 +798,14 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Icon Color */}
-                {variant === "gender" && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <Lbl>Icon color (Option 2.1)</Lbl>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <Btn active={!brandColor} onClick={() => { setBrandColor(false); setIsOverridden(true); }}>Gendered</Btn>
-                      <Btn active={brandColor} onClick={() => { setBrandColor(true); setIsOverridden(true); }}>Brand</Btn>
-                    </div>
+                {/* Status under Room Type */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <Lbl>Status under Room Type</Lbl>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Btn active={showStatus} onClick={() => { setShowStatus(true); setIsOverridden(true); }}>Show</Btn>
+                    <Btn active={!showStatus} onClick={() => { setShowStatus(false); setIsOverridden(true); }}>Hide</Btn>
                   </div>
-                )}
+                </div>
               </div>
 
               {/* Close/Apply Action */}
@@ -817,7 +847,8 @@ export default function App() {
           occupied={occupied}
           gender={gender}
           physician={physician}
-          brandColor={brandColor}
+          brandColor={false}
+          showStatus={showStatus}
           room={room}
           roomType={roomType}
           onLogoClick={() => setShowControls(prev => !prev)}

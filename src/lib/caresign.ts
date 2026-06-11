@@ -30,7 +30,7 @@ export type SignageData = {
 export const FALLBACK: SignageData = {
   room: "305",
   roomType: "Suite Room",
-  occupied: true,
+  occupied: false,
   gender: "male",
   physician: { name: "Dr. Abdulrahman Abdulhalim", specialty: "Internal Medicine" },
 };
