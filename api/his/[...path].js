@@ -4,7 +4,7 @@ export default async function handler(req, res) {
   const raw = req.query.path || [];
   const segments = (Array.isArray(raw) ? raw : [raw]).filter(Boolean).join("/");
 
-  const url = new URL(`http://control.careinn.com/${segments}/`);
+  const url = new URL(`https://control.careinn.com/api/${segments}/`);
   for (const [k, v] of Object.entries(req.query)) {
     if (k === "path") continue;
     url.searchParams.set(k, String(v));
