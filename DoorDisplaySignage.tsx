@@ -224,7 +224,7 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
     <Panel style={{ display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
       <Eyebrow>{L.roomInfo}</Eyebrow>
       <div style={{ marginTop: 32 }}><Accent /></div>
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", paddingBottom: 100 }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
         {isEditing ? (
           <input
             ref={inputRef}
@@ -268,32 +268,38 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
         <div style={{ fontSize: 86, fontWeight: 700, color: t.ink, marginTop: 28, lineHeight: 1.05 }}>
           {roomType}
         </div>
-        {showStatus && occupied && (
-          <div
-            style={{
-              marginTop: 36,
-              display: "inline-flex",
-              alignItems: "center",
-              color: t.occupied,
-              fontSize: 44,
-              fontWeight: 800,
-              letterSpacing: 2,
-              textTransform: "uppercase",
-            }}
-          >
-            <span
-              style={{
-                width: 20,
-                height: 20,
-                borderRadius: 999,
-                background: t.occupied,
-                marginRight: 16,
-              }}
-            />
-            {L.occupied}
-          </div>
-        )}
       </div>
+      {showStatus && occupied && (
+        <div
+          style={{
+            width: "100%",
+            background: "rgba(135, 28, 85, 0.08)", // Light tint of Burjeel burgundy
+            color: t.primary,
+            fontSize: 44,
+            fontWeight: 800,
+            padding: "24px 0",
+            borderRadius: 16,
+            textAlign: "center",
+            letterSpacing: 2,
+            textTransform: "uppercase",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            boxSizing: "border-box",
+          }}
+        >
+          <span
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: 999,
+              background: t.primary,
+              marginRight: 16,
+            }}
+          />
+          {L.occupied}
+        </div>
+      )}
     </Panel>
   );
 }
@@ -646,9 +652,9 @@ interface LblProps {
 
 // --- Preview harness (controls are NOT part of the component) --------------
 export default function App() {
-  const isLive = 
+  const isLive =
     window.location.hostname === 'caresign.careinn.com' ||
-    window.location.pathname === '/live' || 
+    window.location.pathname === '/live' ||
     window.location.search.includes('live');
 
   const liveData = useCareSignDevice();
