@@ -571,11 +571,10 @@ export function DoorDisplay({
 
 interface SignageStageProps {
   children: React.ReactNode;
-  background?: string;
 }
 
 // --- Scales the fixed 1920x1080 board to fit the viewport dimensions --------------------
-export function SignageStage({ children, background = t.primary }: SignageStageProps) {
+export function SignageStage({ children }: SignageStageProps) {
   const [scale, setScale] = useState(1);
 
   useLayoutEffect(() => {
@@ -619,7 +618,7 @@ export function SignageStage({ children, background = t.primary }: SignageStageP
         right: 0,
         bottom: 0,
         left: 0,
-        background,
+        background: t.primary,
         overflow: "hidden",
         zIndex: 1,
       }}
@@ -849,27 +848,27 @@ export default function App() {
       )}
 
       {/* Scaled Full-Screen Preview using SignageStage */}
-      <SignageStage background={clinicMode ? "#FFFFFF" : t.primary}>
-        {clinicMode ? (
-          <ClinicScreen onLogoClick={() => setShowControls(prev => !prev)} />
-        ) : (
-        <DoorDisplay
-          variant={variant}
-          occupied={occupied}
-          gender={gender}
-          physician={physician}
-          brandColor={false}
-          showStatus={showStatus}
-          room={room}
-          roomType={roomType}
-          onLogoClick={() => setShowControls(prev => !prev)}
-          onRoomChange={(newRoom) => {
-            setRoom(newRoom);
-            setIsOverridden(true);
-          }}
-        />
-        )}
-      </SignageStage>
+      {clinicMode ? (
+        <ClinicScreen onLogoClick={() => setShowControls(prev => !prev)} />
+      ) : (
+        <SignageStage>
+          <DoorDisplay
+            variant={variant}
+            occupied={occupied}
+            gender={gender}
+            physician={physician}
+            brandColor={false}
+            showStatus={showStatus}
+            room={room}
+            roomType={roomType}
+            onLogoClick={() => setShowControls(prev => !prev)}
+            onRoomChange={(newRoom) => {
+              setRoom(newRoom);
+              setIsOverridden(true);
+            }}
+          />
+        </SignageStage>
+      )}
     </>
   );
 }

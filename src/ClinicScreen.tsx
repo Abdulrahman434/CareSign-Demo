@@ -6,8 +6,10 @@ import corridor from "./assets/clinic_corridor.jpg";
 
 /**
  * Clinic 1 — doctor waiting-room screen.
- * Authored at a FIXED 1920x1080 (same canvas as DoorDisplay), so it can be
- * wrapped in <SignageStage> and scaled to any kiosk resolution.
+ * Fluid layout: fills ANY screen (10" 16:10 tablets, 4:3, 16:9 ...) with no
+ * empty bars. Sizes are authored for 1920x1080 and multiplied by a scale
+ * factor (min of width/1920 and height/1080); the leftover space is absorbed
+ * by the flex layout.
  *
  * Content lives in CLINIC below. Double-click (or double-tap) the patient
  * number to change it on the device.
@@ -30,12 +32,33 @@ const c = {
 
 const FONT = "'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif";
 
+function useScale(): number {
+  const calc = () => {
+    const w = window.visualViewport?.width || window.innerWidth;
+    const h = window.visualViewport?.height || window.innerHeight;
+    return Math.min(w / 1920, h / 1080);
+  };
+  const [scale, setScale] = useState(calc);
+  useLayoutEffect(() => {
+    const update = () => setScale(calc());
+    update();
+    window.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("resize", update);
+    };
+  }, []);
+  return scale;
+}
+
 interface PatientNumberProps {
   value: string;
   onChange: (v: string) => void;
+  p: (n: number) => number;
 }
 
-function PatientNumber({ value, onChange }: PatientNumberProps) {
+function PatientNumber({ value, onChange, p }: PatientNumberProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -55,7 +78,7 @@ function PatientNumber({ value, onChange }: PatientNumberProps) {
   };
 
   const common: React.CSSProperties = {
-    fontSize: 520,
+    fontSize: p(520),
     fontWeight: 800,
     lineHeight: 1,
     color: c.number,
@@ -74,7 +97,7 @@ function PatientNumber({ value, onChange }: PatientNumberProps) {
           if (e.key === "Enter") commit();
           if (e.key === "Escape") { setDraft(value); setEditing(false); }
         }}
-        style={{ ...common, width: 760, border: "none", outline: `4px solid ${c.number}`, background: "transparent", padding: 0 }}
+        style={{ ...common, width: p(760), border: "none", outline: `${p(4)}px solid ${c.number}`, background: "transparent", padding: 0 }}
       />
     );
   }
@@ -102,14 +125,19 @@ interface ClinicScreenProps {
 
 export default function ClinicScreen({ onLogoClick }: ClinicScreenProps) {
   const [patientNo, setPatientNo] = useState(CLINIC.patientNo);
+  const scale = useScale();
+  const p = (n: number) => Math.round(n * scale);
 
   return (
     <div
       dir="rtl"
       style={{
-        position: "relative",
-        width: 1920,
-        height: 1080,
+        position: "fixed",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 1,
         display: "flex",
         overflow: "hidden",
         background: c.page,
@@ -121,22 +149,22 @@ export default function ClinicScreen({ onLogoClick }: ClinicScreenProps) {
         src={corridor}
         alt=""
         aria-hidden="true"
-        style={{ position: "absolute", left: 0, top: 0, width: 1920, height: 1080, objectFit: "cover", opacity: 0.22 }}
+        style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.22 }}
       />
 
       {/* Right: logo + doctor photo (flush to the bottom-right edge) */}
-      <div style={{ position: "relative", width: 760, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start" }}>
+      <div style={{ position: "relative", width: p(760), flexShrink: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start" }}>
         <img
           src={dallahLogo}
           alt="Dallah Hospitals"
           onClick={onLogoClick}
           title="Click to toggle controls"
-          style={{ height: 108, width: "auto", display: "block", margin: "64px 96px 0 0", cursor: "pointer", userSelect: "none" }}
+          style={{ height: p(108), width: "auto", display: "block", margin: `${p(64)}px ${p(96)}px 0 0`, cursor: "pointer", userSelect: "none" }}
         />
         <img
           src={doctorPhoto}
           alt={CLINIC.doctorName}
-          style={{ width: 760, height: 869, objectFit: "cover", display: "block" }}
+          style={{ width: p(760), height: p(869), objectFit: "cover", display: "block" }}
         />
       </div>
 
@@ -149,21 +177,22 @@ export default function ClinicScreen({ onLogoClick }: ClinicScreenProps) {
           flexDirection: "column",
           justifyContent: "space-between",
           alignItems: "flex-start",
-          padding: "64px 24px 72px 96px",
+          minWidth: 0,
+          padding: `${p(64)}px ${p(24)}px ${p(72)}px ${p(96)}px`,
         }}
       >
-        <div style={{ alignSelf: "flex-end", fontSize: 84, fontWeight: 800, lineHeight: 1.2 }}>
+        <div style={{ alignSelf: "flex-end", fontSize: p(84), fontWeight: 800, lineHeight: 1.2 }}>
           {CLINIC.clinicName}
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
-          <div style={{ fontSize: 64, fontWeight: 500, color: c.muted }}>{CLINIC.patientLabel}</div>
-          <PatientNumber value={patientNo} onChange={setPatientNo} />
+          <div style={{ fontSize: p(64), fontWeight: 500, color: c.muted }}>{CLINIC.patientLabel}</div>
+          <PatientNumber value={patientNo} onChange={setPatientNo} p={p} />
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ fontSize: 70, fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.doctorName}</div>
-          <div style={{ fontSize: 42, fontWeight: 500, color: c.muted }}>{CLINIC.specialty}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: p(10) }}>
+          <div style={{ fontSize: p(70), fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.doctorName}</div>
+          <div style={{ fontSize: p(42), fontWeight: 500, color: c.muted }}>{CLINIC.specialty}</div>
         </div>
       </div>
     </div>
