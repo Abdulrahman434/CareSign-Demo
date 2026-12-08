@@ -2,6 +2,7 @@ import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 
 import burjeelLogo from "./burjeel_logo.png";
 import { FALLBACK, useCareSignDevice } from "@/lib/caresign";
+import ClinicScreen from "@/ClinicScreen";
 
 /**
  * CareInn — Door Display Signage (first draft)
@@ -570,10 +571,11 @@ export function DoorDisplay({
 
 interface SignageStageProps {
   children: React.ReactNode;
+  background?: string;
 }
 
 // --- Scales the fixed 1920x1080 board to fit the viewport dimensions --------------------
-export function SignageStage({ children }: SignageStageProps) {
+export function SignageStage({ children, background = t.primary }: SignageStageProps) {
   const [scale, setScale] = useState(1);
 
   useLayoutEffect(() => {
@@ -617,7 +619,7 @@ export function SignageStage({ children }: SignageStageProps) {
         right: 0,
         bottom: 0,
         left: 0,
-        background: t.primary,
+        background,
         overflow: "hidden",
         zIndex: 1,
       }}
@@ -665,6 +667,8 @@ export default function App() {
   const [gender, setGender] = useState<"male" | "female">("male");
   const [showStatus, setShowStatus] = useState(true);
   const [showControls, setShowControls] = useState(false);
+  // "Clinic 1" — doctor waiting-room screen instead of the patient room board
+  const [clinicMode, setClinicMode] = useState(false);
 
   const [room, setRoom] = useState(FALLBACK.room);
   const [roomType, setRoomType] = useState(FALLBACK.roomType);
@@ -787,8 +791,9 @@ export default function App() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <Lbl>Occupancy</Lbl>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={occupied} onClick={() => { setOccupied(true); setIsOverridden(true); }}>Occupied</Btn>
-                    <Btn active={!occupied} onClick={() => { setOccupied(false); setIsOverridden(true); }}>Available (no info)</Btn>
+                    <Btn active={!clinicMode && occupied} onClick={() => { setClinicMode(false); setOccupied(true); setIsOverridden(true); }}>Occupied</Btn>
+                    <Btn active={!clinicMode && !occupied} onClick={() => { setClinicMode(false); setOccupied(false); setIsOverridden(true); }}>Available (no info)</Btn>
+                    <Btn active={clinicMode} onClick={() => setClinicMode(true)}>Clinic 1</Btn>
                   </div>
                 </div>
 
@@ -844,7 +849,10 @@ export default function App() {
       )}
 
       {/* Scaled Full-Screen Preview using SignageStage */}
-      <SignageStage>
+      <SignageStage background={clinicMode ? "#FFFFFF" : t.primary}>
+        {clinicMode ? (
+          <ClinicScreen onLogoClick={() => setShowControls(prev => !prev)} />
+        ) : (
         <DoorDisplay
           variant={variant}
           occupied={occupied}
@@ -860,6 +868,7 @@ export default function App() {
             setIsOverridden(true);
           }}
         />
+        )}
       </SignageStage>
     </>
   );
