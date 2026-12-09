@@ -3,6 +3,7 @@ import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 import burjeelLogo from "./burjeel_logo.png";
 import { FALLBACK, useCareSignDevice } from "@/lib/caresign";
 import ClinicScreen from "@/ClinicScreen";
+import { DOCTORS, NO_DOCTOR } from "@/lib/doctors";
 
 /**
  * CareInn — Door Display Signage (first draft)
@@ -76,6 +77,87 @@ function FigureIcon({ color, size = 60 }: FigureIconProps) {
         fill={color}
       />
     </svg>
+  );
+}
+
+interface DoctorCardProps {
+  active: boolean;
+  onClick: () => void;
+  name: string;
+  subtitle?: string;
+  photo?: string;
+}
+
+// Selectable doctor card used in the settings panel (Dallah).
+function DoctorCard({ active, onClick, name, subtitle, photo }: DoctorCardProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      dir="rtl"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        width: 236,
+        padding: "8px 8px 8px 12px",
+        borderRadius: 16,
+        border: active ? `2px solid ${t.primary}` : "2px solid transparent",
+        background: active ? "rgba(135, 28, 85, 0.08)" : "rgba(0, 0, 0, 0.05)",
+        cursor: "pointer",
+        textAlign: "start",
+        fontFamily: "inherit",
+        color: t.ink,
+      }}
+    >
+      <span
+        style={{
+          width: 52,
+          height: 52,
+          borderRadius: 999,
+          overflow: "hidden",
+          background: "#E3E9EA",
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: "#7A8386",
+        }}
+      >
+        {photo ? (
+          <img
+            src={photo}
+            alt=""
+            style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.9)", transformOrigin: "50% 24%" }}
+          />
+        ) : (
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+            <path d="M3 3l18 18" />
+          </svg>
+        )}
+      </span>
+      <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.25 }}>{name}</span>
+        {subtitle && (
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 500,
+              lineHeight: 1.3,
+              color: t.muted,
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+            }}
+          >
+            {subtitle}
+          </span>
+        )}
+      </span>
+    </button>
   );
 }
 
@@ -704,8 +786,10 @@ export default function App() {
   const [gender, setGender] = useState<"male" | "female">("male");
   const [showStatus, setShowStatus] = useState(true);
   const [showControls, setShowControls] = useState(false);
-  // "Clinic 1" — doctor waiting-room screen instead of the patient room board
-  const [clinicMode, setClinicMode] = useState(false);
+  // Which hospital's screen is shown: Burjeel = patient room board, Dallah = doctor clinic screen
+  const [hospital, setHospital] = useState<"burjeel" | "dallah">("burjeel");
+  const [doctorId, setDoctorId] = useState<string>(DOCTORS[0].id);
+  const selectedDoctor = DOCTORS.find((d) => d.id === doctorId) ?? null;
 
   const [room, setRoom] = useState(FALLBACK.room);
   const [roomType, setRoomType] = useState(FALLBACK.roomType);
@@ -815,42 +899,77 @@ export default function App() {
           >
             <div style={{ width: "100%", maxWidth: 1200, display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 32 }}>
-                {/* Layout */}
+                {/* Hospital */}
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <Lbl>Layout</Lbl>
+                  <Lbl>Hospital</Lbl>
                   <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={variant === "doctor"} onClick={() => { setVariant("doctor"); setIsOverridden(true); }}>Option 1 · Doctor</Btn>
-                    <Btn active={variant === "gender"} onClick={() => { setVariant("gender"); setIsOverridden(true); }}>Option 2 · Gender</Btn>
+                    <Btn active={hospital === "burjeel"} onClick={() => setHospital("burjeel")}>Burjeel</Btn>
+                    <Btn active={hospital === "dallah"} onClick={() => setHospital("dallah")}>Dallah</Btn>
                   </div>
                 </div>
 
-                {/* Occupancy */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <Lbl>Occupancy</Lbl>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={!clinicMode && occupied} onClick={() => { setClinicMode(false); setOccupied(true); setIsOverridden(true); }}>Occupied</Btn>
-                    <Btn active={!clinicMode && !occupied} onClick={() => { setClinicMode(false); setOccupied(false); setIsOverridden(true); }}>Available (no info)</Btn>
-                    <Btn active={clinicMode} onClick={() => setClinicMode(true)}>Clinic 1</Btn>
-                  </div>
-                </div>
+                {hospital === "burjeel" ? (
+                  <>
+                    {/* Layout */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <Lbl>Layout</Lbl>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Btn active={variant === "doctor"} onClick={() => { setVariant("doctor"); setIsOverridden(true); }}>Option 1 · Doctor</Btn>
+                        <Btn active={variant === "gender"} onClick={() => { setVariant("gender"); setIsOverridden(true); }}>Option 2 · Gender</Btn>
+                      </div>
+                    </div>
 
-                {/* Patient Gender */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: occupied ? 1 : 0.4, pointerEvents: occupied ? "auto" : "none" }}>
-                  <Lbl>Patient gender</Lbl>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={gender === "male"} onClick={() => { setGender("male"); setIsOverridden(true); }}>Male</Btn>
-                    <Btn active={gender === "female"} onClick={() => { setGender("female"); setIsOverridden(true); }}>Female</Btn>
-                  </div>
-                </div>
+                    {/* Occupancy */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <Lbl>Occupancy</Lbl>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Btn active={occupied} onClick={() => { setOccupied(true); setIsOverridden(true); }}>Occupied</Btn>
+                        <Btn active={!occupied} onClick={() => { setOccupied(false); setIsOverridden(true); }}>Available (no info)</Btn>
+                      </div>
+                    </div>
 
-                {/* Status under Room Type */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <Lbl>Status under Room Type</Lbl>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <Btn active={showStatus} onClick={() => { setShowStatus(true); setIsOverridden(true); }}>Show</Btn>
-                    <Btn active={!showStatus} onClick={() => { setShowStatus(false); setIsOverridden(true); }}>Hide</Btn>
+                    {/* Patient Gender */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: occupied ? 1 : 0.4, pointerEvents: occupied ? "auto" : "none" }}>
+                      <Lbl>Patient gender</Lbl>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Btn active={gender === "male"} onClick={() => { setGender("male"); setIsOverridden(true); }}>Male</Btn>
+                        <Btn active={gender === "female"} onClick={() => { setGender("female"); setIsOverridden(true); }}>Female</Btn>
+                      </div>
+                    </div>
+
+                    {/* Status under Room Type */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <Lbl>Status under Room Type</Lbl>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Btn active={showStatus} onClick={() => { setShowStatus(true); setIsOverridden(true); }}>Show</Btn>
+                        <Btn active={!showStatus} onClick={() => { setShowStatus(false); setIsOverridden(true); }}>Hide</Btn>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  /* Dallah: choose the doctor shown on the clinic screen */
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <Lbl>Doctor</Lbl>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                      {DOCTORS.map((d) => (
+                        <DoctorCard
+                          key={d.id}
+                          active={doctorId === d.id}
+                          onClick={() => setDoctorId(d.id)}
+                          name={d.name}
+                          subtitle={d.specialty}
+                          photo={d.photo}
+                        />
+                      ))}
+                      <DoctorCard
+                        active={doctorId === NO_DOCTOR}
+                        onClick={() => setDoctorId(NO_DOCTOR)}
+                        name="No doctor"
+                        subtitle="Not in the clinic"
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Close/Apply Action */}
@@ -886,8 +1005,8 @@ export default function App() {
       )}
 
       {/* Scaled Full-Screen Preview using SignageStage */}
-      {clinicMode ? (
-        <ClinicScreen onLogoClick={() => setShowControls(prev => !prev)} />
+      {hospital === "dallah" ? (
+        <ClinicScreen doctor={selectedDoctor} onLogoClick={() => setShowControls(prev => !prev)} />
       ) : (
         <SignageStage>
           <DoorDisplay
