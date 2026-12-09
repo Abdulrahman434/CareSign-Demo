@@ -82,6 +82,8 @@ function FigureIcon({ color, size = 60 }: FigureIconProps) {
 
 interface DoctorCardProps {
   active: boolean;
+  accent: string;
+  accentSoft: string;
   onClick: () => void;
   name: string;
   subtitle?: string;
@@ -89,7 +91,7 @@ interface DoctorCardProps {
 }
 
 // Selectable doctor card used in the settings panel (Dallah).
-function DoctorCard({ active, onClick, name, subtitle, photo }: DoctorCardProps) {
+function DoctorCard({ active, accent, accentSoft, onClick, name, subtitle, photo }: DoctorCardProps) {
   return (
     <button
       type="button"
@@ -102,8 +104,8 @@ function DoctorCard({ active, onClick, name, subtitle, photo }: DoctorCardProps)
         width: 236,
         padding: "8px 8px 8px 12px",
         borderRadius: 16,
-        border: active ? `2px solid ${t.primary}` : "2px solid transparent",
-        background: active ? "rgba(135, 28, 85, 0.08)" : "rgba(0, 0, 0, 0.05)",
+        border: active ? `2px solid ${accent}` : "2px solid transparent",
+        background: active ? accentSoft : "rgba(0, 0, 0, 0.05)",
         cursor: "pointer",
         textAlign: "start",
         fontFamily: "inherit",
@@ -818,6 +820,11 @@ export default function App() {
     } catch (_) { /* normal browser: no bridge, ignore */ }
   }, [occupied]);
 
+  // Panel accent: Burjeel keeps its burgundy, Dallah uses its teal (same as the patient number)
+  const accent = hospital === "dallah" ? "#00C4D3" : t.primary;
+  const accentSoft = hospital === "dallah" ? "rgba(0, 196, 211, 0.12)" : "rgba(135, 28, 85, 0.08)";
+  const accentShadow = hospital === "dallah" ? "rgba(0, 196, 211, 0.35)" : "rgba(135, 28, 85, 0.3)";
+
   const Btn = ({ active, onClick, children }: BtnProps) => (
     <button
       onClick={onClick}
@@ -825,13 +832,13 @@ export default function App() {
         padding: "8px 16px",
         borderRadius: 999,
         border: "none",
-        background: active ? t.primary : "rgba(0, 0, 0, 0.05)",
+        background: active ? accent : "rgba(0, 0, 0, 0.05)",
         color: active ? "#FFF" : t.ink,
         fontSize: 13,
         fontWeight: 600,
         cursor: "pointer",
         transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
-        boxShadow: active ? "0 4px 10px rgba(135, 28, 85, 0.3)" : "none",
+        boxShadow: active ? `0 4px 10px ${accentShadow}` : "none",
       }}
     >
       {children}
@@ -954,6 +961,8 @@ export default function App() {
                       {DOCTORS.map((d) => (
                         <DoctorCard
                           key={d.id}
+                          accent={accent}
+                          accentSoft={accentSoft}
                           active={doctorId === d.id}
                           onClick={() => setDoctorId(d.id)}
                           name={d.name}
@@ -962,6 +971,8 @@ export default function App() {
                         />
                       ))}
                       <DoctorCard
+                        accent={accent}
+                        accentSoft={accentSoft}
                         active={doctorId === NO_DOCTOR}
                         onClick={() => setDoctorId(NO_DOCTOR)}
                         name="No doctor"
@@ -979,13 +990,13 @@ export default function App() {
                   style={{
                     padding: "12px 28px",
                     borderRadius: 999,
-                    background: t.primary,
+                    background: accent,
                     color: "#FFF",
                     border: "none",
                     fontSize: 14,
                     fontWeight: 700,
                     cursor: "pointer",
-                    boxShadow: "0 4px 14px rgba(135, 28, 85, 0.4)",
+                    boxShadow: `0 4px 14px ${accentShadow}`,
                     transition: "transform 0.1s ease",
                   }}
                   onMouseDown={(e) => (e.currentTarget.style.transform = "scale(0.95)")}

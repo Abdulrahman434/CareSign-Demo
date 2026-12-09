@@ -151,22 +151,19 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
     />
   );
 
-  const gear = (
+  const gearButton = (
     <button
       type="button"
       onClick={onLogoClick}
       aria-label="Settings"
       title="Settings"
       style={{
-        position: "absolute",
-        left: p(24),
-        bottom: p(24),
-        zIndex: 2,
-        width: Math.max(p(64), 40),
-        height: Math.max(p(64), 40),
+        width: Math.max(p(72), 44),
+        height: Math.max(p(72), 44),
+        flexShrink: 0,
         borderRadius: 999,
-        border: "none",
-        background: "rgba(255,255,255,0.85)",
+        border: "1px solid #D5DDDE",
+        background: "#FFFFFF",
         color: c.ink,
         display: "flex",
         alignItems: "center",
@@ -175,21 +172,25 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
         padding: 0,
       }}
     >
-      <svg width="60%" height="60%" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="55%" height="55%" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3" />
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
       </svg>
     </button>
   );
 
+  // Logo with the settings (gear) button right next to it, top of the screen
   const logo = (margin: string) => (
-    <img
-      src={dallahLogo}
-      alt="Dallah Hospitals"
-      onClick={onLogoClick}
-      title="Click to toggle controls"
-      style={{ height: p(108), width: "auto", display: "block", margin, cursor: "pointer", userSelect: "none" }}
-    />
+    <div style={{ display: "flex", alignItems: "center", gap: p(28), margin }}>
+      <img
+        src={dallahLogo}
+        alt="Dallah Hospitals"
+        onClick={onLogoClick}
+        title="Click to toggle controls"
+        style={{ height: p(108), width: "auto", display: "block", cursor: "pointer", userSelect: "none" }}
+      />
+      {gearButton}
+    </div>
   );
 
   // ---- No doctor in the clinic -------------------------------------------
@@ -197,7 +198,6 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
     return (
       <div dir="rtl" style={{ ...root, flexDirection: "column" }}>
         {background}
-        {gear}
         <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", padding: `${p(64)}px ${p(96)}px 0` }}>
           {logo("0")}
           <div style={{ fontSize: p(84), fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.clinicName}</div>
@@ -213,7 +213,6 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
   return (
     <div dir="rtl" style={root}>
       {background}
-      {gear}
 
       {/* Right: logo + doctor photo (flush to the bottom-right edge) */}
       <div style={{ position: "relative", width: p(760), flexShrink: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start" }}>
