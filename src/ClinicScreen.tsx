@@ -80,9 +80,10 @@ interface PatientNumberProps {
   value: string;
   onChange: (v: string) => void;
   p: (n: number) => number;
+  fit: number; // 1 = full size; shrinks only if the doctor text is very long
 }
 
-function PatientNumber({ value, onChange, p }: PatientNumberProps) {
+function PatientNumber({ value, onChange, p, fit }: PatientNumberProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -102,7 +103,7 @@ function PatientNumber({ value, onChange, p }: PatientNumberProps) {
   };
 
   const common: React.CSSProperties = {
-    fontSize: p(500),
+    fontSize: p(500 * fit),
     fontWeight: 700,
     lineHeight: 0.86,
     color: c.number,
@@ -155,6 +156,27 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
   const [patientNo, setPatientNo] = useState(CLINIC.patientNo);
   const scale = useScale();
   const p = (n: number) => Math.round(n * scale);
+
+  // Auto-fit: if a doctor has a very long specialty, the patient number shrinks a
+  // little (never below 55%) so nothing overlaps or gets cut off.
+  const colRef = useRef<HTMLDivElement>(null);
+  const fitKey = `${doctor?.id ?? "none"}|${scale}|${queueOk}`;
+  const [fitState, setFitState] = useState({ key: fitKey, fit: 1 });
+  const fit = fitState.key === fitKey ? fitState.fit : 1; // restart at full size when the doctor / screen changes
+  useLayoutEffect(() => {
+    const el = colRef.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const inner = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const used = Array.from(el.children).reduce((sum, ch) => sum + (ch as HTMLElement).offsetHeight, 0);
+    const minGaps = p(10) * (el.children.length - 1); // keep some breathing room between blocks
+    if (used + minGaps > inner && fit > 0.55) {
+      setFitState({ key: fitKey, fit: Math.max(0.55, fit - 0.05) });
+    }
+  }, [fitKey, fit]);
+
+  // very long specialty text -> slightly smaller type
+  const longText = !!doctor && doctor.specialty.length > 60;
 
   const root: React.CSSProperties = {
     position: "fixed",
@@ -233,6 +255,7 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
 
       {/* Left: clinic name, current patient, doctor details */}
       <div
+        ref={colRef}
         style={{
           position: "relative",
           flex: 1,
@@ -247,31 +270,37 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
         <div style={{ alignSelf: "flex-end" }}>{clinicTitle}</div>
 
         {/* Current patient (or the "queue unavailable" message) */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
           <div style={{ fontSize: p(54), fontWeight: 500, color: c.muted, lineHeight: 1.3 }}>{CLINIC.patientLabel}</div>
-          <En size={p(30)}>{CLINIC.patientLabelEn}</En>
+          <En size={p(30)} align="center">{CLINIC.patientLabelEn}</En>
           <div style={{ height: p(10) }} />
           {queueOk ? (
-            <PatientNumber value={patientNo} onChange={setPatientNo} p={p} />
+            <PatientNumber value={patientNo} onChange={setPatientNo} p={p} fit={fit} />
           ) : (
-            <div style={{ height: p(430), display: "flex", flexDirection: "column", justifyContent: "center", gap: p(10) }}>
+            <div style={{ height: p(430 * fit), display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: p(10) }}>
               <div style={{ fontSize: p(76), fontWeight: 600, lineHeight: 1.25 }}>{CLINIC.queueDown}</div>
-              <En size={p(40)}>{CLINIC.queueDownEn}</En>
+              <En size={p(40)} align="center">{CLINIC.queueDownEn}</En>
             </div>
           )}
         </div>
 
-        {/* Doctor */}
-        <div style={{ display: "flex", flexDirection: "column", gap: p(22) }}>
+        {/* Doctor — left side of the screen, text left-aligned (portrait stays on the right) */}
+        <div style={{ alignSelf: "flex-end", maxWidth: p(980), display: "flex", flexDirection: "column", gap: p(22), textAlign: "left" }}>
           <div>
             <div style={{ fontSize: p(60), fontWeight: 600, lineHeight: 1.25 }}>{doctor.name}</div>
             <div style={{ height: p(4) }} />
-            <En size={p(34)} color={c.muted}>{doctor.nameEn}</En>
+            <En size={p(34)} color={c.muted} align="left">{doctor.nameEn}</En>
           </div>
           <div>
-            <div style={{ fontSize: p(36), fontWeight: 500, color: c.muted, lineHeight: 1.4 }}>{doctor.specialty}</div>
-            <En size={p(28)}>{doctor.specialtyEn}</En>
+            <div style={{ fontSize: p(longText ? 32 : 36), fontWeight: 500, color: c.muted, lineHeight: 1.4 }}>{doctor.specialty}</div>
+            <En size={p(longText ? 25 : 28)} align="left">{doctor.specialtyEn}</En>
           </div>
+          {doctor.department && (
+            <div style={{ marginTop: p(-8) }}>
+              <div style={{ fontSize: p(30), fontWeight: 500, color: c.muted, lineHeight: 1.4 }}>{doctor.department}</div>
+              {doctor.departmentEn && <En size={p(24)} align="left">{doctor.departmentEn}</En>}
+            </div>
+          )}
         </div>
       </div>
     </div>

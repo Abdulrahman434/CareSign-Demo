@@ -17,6 +17,8 @@ export interface Doctor {
   nameEn: string;       // English name
   specialty: string;    // Arabic specialty
   specialtyEn: string;  // English specialty
+  department?: string;    // optional department line (Arabic), shown under the specialty
+  departmentEn?: string;  // optional department line (English)
   photo?: string;       // optional — falls back to the placeholder for `gender`
 }
 
@@ -47,6 +49,24 @@ export const DOCTORS: Doctor[] = [
     specialty: "استشارية أمراض الكلى لدى الأطفال",
     specialtyEn: "Consultant, Pediatric Nephrology",
     photo: kari,
+  },
+  {
+    id: "alsayed",
+    gender: "female",   // no photo yet -> female placeholder
+    name: "هدى أنور السيد",
+    nameEn: "Huda Anwar Al-Sayed",
+    specialty: "استشاري الأنف والأذن والحنجرة وجراحات أورام الرأس والعنق والغدة الدرقية والترميم",
+    specialtyEn: "Consultant, Ear, Nose & Throat, Head & Neck Oncologic Surgery, Thyroid Surgery and Reconstruction",
+  },
+  {
+    id: "abusamaan",
+    gender: "male",     // no photo yet -> male placeholder
+    name: "مازن سمير أبو سمعان",
+    nameEn: "Mazen Samir Abu Samaan",
+    specialty: "استشاري طب الأمراض الباطنية",
+    specialtyEn: "Consultant, Internal Medicine",
+    department: "قسم طب الأمراض الباطنية العامة",
+    departmentEn: "General Internal Medicine Department",
   },
 ];
 
