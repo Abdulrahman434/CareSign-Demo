@@ -1,11 +1,14 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import "./clinic-fonts.css";
 import dallahLogo from "./assets/dallah_logo.png";
 import corridor from "./assets/clinic_corridor.jpg";
 import { doctorPhoto, type Doctor } from "./lib/doctors";
 
 /**
  * Dallah clinic waiting-room screen — bilingual (Arabic + English).
+ * Typography: IBM Plex Sans Arabic for Arabic, Inter for English and numbers
+ * (bundled in src/assets/fonts, see src/clinic-fonts.css — works offline).
  * Fluid layout: fills ANY screen (10" 16:10 tablets, 4:3, 16:9 ...) with no
  * empty bars. Sizes are authored for 1920x1080 and multiplied by a scale
  * factor (min of width/1920 and height/1080); the leftover space is absorbed
@@ -17,7 +20,7 @@ import { doctorPhoto, type Doctor } from "./lib/doctors";
 
 export const CLINIC = {
   clinicName: "عيادة 3",
-  clinicNameEn: "Clinic 3",
+  clinicNameEn: "Clinic 3",   // shown under the Arabic name as ONE bilingual element
   patientLabel: "رقم المريض الحالي",
   patientLabelEn: "Current Patient Number",
   patientNo: "27",
@@ -35,7 +38,8 @@ const c = {
   page: "#FFFFFF",
 };
 
-const FONT = "'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif";
+const AR_FONT = "'IBM Plex Sans Arabic', 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif";
+const EN_FONT = "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif";
 
 function useScale(): number {
   const calc = () => {
@@ -66,7 +70,7 @@ function En({ children, size, weight = 500, color = c.muted2, align = "right" }:
   align?: "left" | "right" | "center";
 }) {
   return (
-    <div dir="ltr" style={{ fontSize: size, fontWeight: weight, color, textAlign: align, lineHeight: 1.3 }}>
+    <div dir="ltr" style={{ fontFamily: EN_FONT, fontSize: size, fontWeight: weight, color, textAlign: align, lineHeight: 1.3, letterSpacing: "0.01em" }}>
       {children}
     </div>
   );
@@ -98,11 +102,11 @@ function PatientNumber({ value, onChange, p }: PatientNumberProps) {
   };
 
   const common: React.CSSProperties = {
-    fontSize: p(440),
-    fontWeight: 800,
-    lineHeight: 1,
+    fontSize: p(500),
+    fontWeight: 700,
+    lineHeight: 0.86,
     color: c.number,
-    fontFamily: FONT,
+    fontFamily: EN_FONT,
   };
 
   if (editing) {
@@ -117,7 +121,7 @@ function PatientNumber({ value, onChange, p }: PatientNumberProps) {
           if (e.key === "Enter") commit();
           if (e.key === "Escape") { setDraft(value); setEditing(false); }
         }}
-        style={{ ...common, width: p(700), border: "none", outline: `${p(4)}px solid ${c.number}`, background: "transparent", padding: 0 }}
+        style={{ ...common, width: p(760), border: "none", outline: `${p(4)}px solid ${c.number}`, background: "transparent", padding: 0 }}
       />
     );
   }
@@ -163,7 +167,9 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
     overflow: "hidden",
     background: c.page,
     color: c.ink,
-    fontFamily: FONT,
+    fontFamily: AR_FONT,
+    WebkitFontSmoothing: "antialiased",
+    textRendering: "optimizeLegibility",
   };
 
   const background = (
@@ -185,11 +191,11 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
     />
   );
 
-  // Clinic name: Arabic + English on one line
+  // Clinic name: ONE bilingual element — Arabic on top, English directly underneath
   const clinicTitle = (
-    <div style={{ display: "flex", alignItems: "baseline", gap: p(24) }}>
-      <div style={{ fontSize: p(80), fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.clinicName}</div>
-      <En size={p(44)} weight={600}>{CLINIC.clinicNameEn}</En>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: p(2) }}>
+      <div style={{ fontSize: p(72), fontWeight: 600, lineHeight: 1.25 }}>{CLINIC.clinicName}</div>
+      <En size={p(36)} align="center">{CLINIC.clinicNameEn}</En>
     </div>
   );
 
@@ -203,8 +209,8 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
           {clinicTitle}
         </div>
         <div style={{ position: "relative", flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: p(16), padding: `0 ${p(96)}px ${p(96)}px`, textAlign: "center" }}>
-          <div style={{ fontSize: p(110), fontWeight: 800, lineHeight: 1.3 }}>{CLINIC.noDoctor}</div>
-          <En size={p(56)} align="center">{CLINIC.noDoctorEn}</En>
+          <div style={{ fontSize: p(100), fontWeight: 600, lineHeight: 1.3 }}>{CLINIC.noDoctor}</div>
+          <En size={p(50)} align="center">{CLINIC.noDoctorEn}</En>
         </div>
       </div>
     );
@@ -235,33 +241,35 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
           justifyContent: "space-between",
           alignItems: "flex-start",
           minWidth: 0,
-          padding: `${p(64)}px ${p(24)}px ${p(72)}px ${p(96)}px`,
+          padding: `${p(64)}px ${p(48)}px ${p(72)}px ${p(96)}px`,
         }}
       >
         <div style={{ alignSelf: "flex-end" }}>{clinicTitle}</div>
 
         {/* Current patient (or the "queue unavailable" message) */}
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
-          <div style={{ fontSize: p(60), fontWeight: 500, color: c.muted, lineHeight: 1.2 }}>{CLINIC.patientLabel}</div>
-          <En size={p(34)}>{CLINIC.patientLabelEn}</En>
+          <div style={{ fontSize: p(54), fontWeight: 500, color: c.muted, lineHeight: 1.3 }}>{CLINIC.patientLabel}</div>
+          <En size={p(30)}>{CLINIC.patientLabelEn}</En>
+          <div style={{ height: p(10) }} />
           {queueOk ? (
             <PatientNumber value={patientNo} onChange={setPatientNo} p={p} />
           ) : (
-            <div style={{ height: p(440), display: "flex", flexDirection: "column", justifyContent: "center", gap: p(12) }}>
-              <div style={{ fontSize: p(84), fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.queueDown}</div>
-              <En size={p(44)}>{CLINIC.queueDownEn}</En>
+            <div style={{ height: p(430), display: "flex", flexDirection: "column", justifyContent: "center", gap: p(10) }}>
+              <div style={{ fontSize: p(76), fontWeight: 600, lineHeight: 1.25 }}>{CLINIC.queueDown}</div>
+              <En size={p(40)}>{CLINIC.queueDownEn}</En>
             </div>
           )}
         </div>
 
         {/* Doctor */}
-        <div style={{ display: "flex", flexDirection: "column", gap: p(14) }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: p(22) }}>
           <div>
-            <div style={{ fontSize: p(62), fontWeight: 800, lineHeight: 1.2 }}>{doctor.name}</div>
-            <En size={p(36)} weight={600} color={c.muted}>{doctor.nameEn}</En>
+            <div style={{ fontSize: p(60), fontWeight: 600, lineHeight: 1.25 }}>{doctor.name}</div>
+            <div style={{ height: p(4) }} />
+            <En size={p(34)} color={c.muted}>{doctor.nameEn}</En>
           </div>
           <div>
-            <div style={{ fontSize: p(38), fontWeight: 500, color: c.muted, lineHeight: 1.35 }}>{doctor.specialty}</div>
+            <div style={{ fontSize: p(36), fontWeight: 500, color: c.muted, lineHeight: 1.4 }}>{doctor.specialty}</div>
             <En size={p(28)}>{doctor.specialtyEn}</En>
           </div>
         </div>
