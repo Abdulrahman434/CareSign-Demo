@@ -1,38 +1,59 @@
 import alagha from "../assets/clinic_doctor.png";
 import alzahrani from "../assets/doctor_alzahrani.png";
 import kari from "../assets/doctor_kari.png";
+import placeholderMale from "../assets/doctor_placeholder_male.png";
+import placeholderFemale from "../assets/doctor_placeholder_female.png";
 
 /**
- * Doctors available for the Dallah clinic screen.
- * To add a doctor: drop a background-removed PNG in src/assets and add an entry here.
+ * Doctors available for the Dallah clinic screen (Arabic + English).
+ * To add a doctor: add an entry here. If the doctor has no photo yet, simply
+ * leave `photo` out and set `gender` — the male/female placeholder is used.
+ * (A real photo = background-removed PNG in src/assets.)
  */
 export interface Doctor {
   id: string;
-  name: string;       // Arabic name as shown on the screen
-  specialty: string;  // Arabic specialty
-  photo: string;
+  gender: "male" | "female";
+  name: string;         // Arabic name
+  nameEn: string;       // English name
+  specialty: string;    // Arabic specialty
+  specialtyEn: string;  // English specialty
+  photo?: string;       // optional — falls back to the placeholder for `gender`
 }
 
 export const DOCTORS: Doctor[] = [
   {
     id: "alagha",
+    gender: "male",
     name: "بروفيسور عبد المعين الأغا",
+    nameEn: "Prof. Abdulmoeen Al-Agha",
     specialty: "استشاري الغدد الصماء للأطفال",
+    specialtyEn: "Consultant, Pediatric Endocrinology",
     photo: alagha,
   },
   {
     id: "alzahrani",
+    gender: "male",
     name: "أحمد الزهراني",
+    nameEn: "Ahmed Alzahrani",
     specialty: "استشاري طب الأطفال وأمراض الحساسية والمناعة لدى الأطفال",
+    specialtyEn: "Consultant, Pediatrics, Allergy & Immunology",
     photo: alzahrani,
   },
   {
     id: "kari",
+    gender: "female",
     name: "جميلة عبد العزيز قاري",
+    nameEn: "Jameela Abdulaziz Kari",
     specialty: "استشارية أمراض الكلى لدى الأطفال",
+    specialtyEn: "Consultant, Pediatric Nephrology",
     photo: kari,
   },
 ];
 
 /** Special selection: nobody is in the clinic right now. */
 export const NO_DOCTOR = "none";
+
+/** The doctor's photo, or the male/female placeholder when there is none. */
+export function doctorPhoto(d: Doctor): string {
+  return d.photo ?? (d.gender === "female" ? placeholderFemale : placeholderMale);
+}

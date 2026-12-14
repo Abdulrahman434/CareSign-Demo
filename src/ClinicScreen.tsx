@@ -2,29 +2,36 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import dallahLogo from "./assets/dallah_logo.png";
 import corridor from "./assets/clinic_corridor.jpg";
-import type { Doctor } from "./lib/doctors";
+import { doctorPhoto, type Doctor } from "./lib/doctors";
 
 /**
- * Dallah clinic waiting-room screen.
+ * Dallah clinic waiting-room screen — bilingual (Arabic + English).
  * Fluid layout: fills ANY screen (10" 16:10 tablets, 4:3, 16:9 ...) with no
  * empty bars. Sizes are authored for 1920x1080 and multiplied by a scale
  * factor (min of width/1920 and height/1080); the leftover space is absorbed
  * by the flex layout.
  *
- * Double-click (or double-tap) the patient number to change it on the device.
+ * Settings: tap the Dallah logo. Double-click (or double-tap) the patient
+ * number to change it on the device.
  */
 
 export const CLINIC = {
   clinicName: "عيادة 3",
+  clinicNameEn: "Clinic 3",
   patientLabel: "رقم المريض الحالي",
+  patientLabelEn: "Current Patient Number",
   patientNo: "27",
-  noDoctorMessage: "لا يوجد طبيب في العيادة حالياً",
+  noDoctor: "لا يوجد طبيب في العيادة حالياً",
+  noDoctorEn: "No doctor in the clinic at the moment",
+  queueDown: "الطابور غير متاح مؤقتاً",
+  queueDownEn: "Queue temporarily unavailable",
 };
 
 const c = {
   number: "#00C4D3",  // brand primary
   ink: "#4A4E4F",     // brand accent (replaces black)
   muted: "#5A6264",
+  muted2: "#6B7477",  // English secondary lines
   page: "#FFFFFF",
 };
 
@@ -48,6 +55,21 @@ function useScale(): number {
     };
   }, []);
   return scale;
+}
+
+/** English line shown under / next to an Arabic one (always left-to-right text). */
+function En({ children, size, weight = 500, color = c.muted2, align = "right" }: {
+  children: React.ReactNode;
+  size: number;
+  weight?: number;
+  color?: string;
+  align?: "left" | "right" | "center";
+}) {
+  return (
+    <div dir="ltr" style={{ fontSize: size, fontWeight: weight, color, textAlign: align, lineHeight: 1.3 }}>
+      {children}
+    </div>
+  );
 }
 
 interface PatientNumberProps {
@@ -76,7 +98,7 @@ function PatientNumber({ value, onChange, p }: PatientNumberProps) {
   };
 
   const common: React.CSSProperties = {
-    fontSize: p(520),
+    fontSize: p(440),
     fontWeight: 800,
     lineHeight: 1,
     color: c.number,
@@ -95,7 +117,7 @@ function PatientNumber({ value, onChange, p }: PatientNumberProps) {
           if (e.key === "Enter") commit();
           if (e.key === "Escape") { setDraft(value); setEditing(false); }
         }}
-        style={{ ...common, width: p(760), border: "none", outline: `${p(4)}px solid ${c.number}`, background: "transparent", padding: 0 }}
+        style={{ ...common, width: p(700), border: "none", outline: `${p(4)}px solid ${c.number}`, background: "transparent", padding: 0 }}
       />
     );
   }
@@ -119,11 +141,13 @@ function PatientNumber({ value, onChange, p }: PatientNumberProps) {
 interface ClinicScreenProps {
   /** Doctor currently in the clinic. null = no doctor (shows a message instead). */
   doctor: Doctor | null;
-  /** Tapping the logo / gear opens the settings panel. */
+  /** false = the queue is stuck / not responding: the number is replaced by a message. */
+  queueOk?: boolean;
+  /** Tapping the logo opens the settings panel. */
   onLogoClick?: () => void;
 }
 
-export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps) {
+export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: ClinicScreenProps) {
   const [patientNo, setPatientNo] = useState(CLINIC.patientNo);
   const scale = useScale();
   const p = (n: number) => Math.round(n * scale);
@@ -151,45 +175,21 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
     />
   );
 
-  const gearButton = (
-    <button
-      type="button"
+  const logo = (margin: string) => (
+    <img
+      src={dallahLogo}
+      alt="Dallah Hospitals"
       onClick={onLogoClick}
-      aria-label="Settings"
-      title="Settings"
-      style={{
-        width: Math.max(p(72), 44),
-        height: Math.max(p(72), 44),
-        flexShrink: 0,
-        borderRadius: 999,
-        border: "1px solid #D5DDDE",
-        background: "#FFFFFF",
-        color: c.ink,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: "pointer",
-        padding: 0,
-      }}
-    >
-      <svg width="55%" height="55%" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-    </button>
+      title="Tap the logo for settings"
+      style={{ height: p(108), width: "auto", display: "block", margin, cursor: "pointer", userSelect: "none" }}
+    />
   );
 
-  // Logo with the settings (gear) button right next to it, top of the screen
-  const logo = (margin: string) => (
-    <div style={{ display: "flex", alignItems: "center", gap: p(28), margin }}>
-      <img
-        src={dallahLogo}
-        alt="Dallah Hospitals"
-        onClick={onLogoClick}
-        title="Click to toggle controls"
-        style={{ height: p(108), width: "auto", display: "block", cursor: "pointer", userSelect: "none" }}
-      />
-      {gearButton}
+  // Clinic name: Arabic + English on one line
+  const clinicTitle = (
+    <div style={{ display: "flex", alignItems: "baseline", gap: p(24) }}>
+      <div style={{ fontSize: p(80), fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.clinicName}</div>
+      <En size={p(44)} weight={600}>{CLINIC.clinicNameEn}</En>
     </div>
   );
 
@@ -200,10 +200,11 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
         {background}
         <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", padding: `${p(64)}px ${p(96)}px 0` }}>
           {logo("0")}
-          <div style={{ fontSize: p(84), fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.clinicName}</div>
+          {clinicTitle}
         </div>
-        <div style={{ position: "relative", flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: `0 ${p(96)}px ${p(96)}px`, textAlign: "center" }}>
-          <div style={{ fontSize: p(110), fontWeight: 800, lineHeight: 1.3 }}>{CLINIC.noDoctorMessage}</div>
+        <div style={{ position: "relative", flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: p(16), padding: `0 ${p(96)}px ${p(96)}px`, textAlign: "center" }}>
+          <div style={{ fontSize: p(110), fontWeight: 800, lineHeight: 1.3 }}>{CLINIC.noDoctor}</div>
+          <En size={p(56)} align="center">{CLINIC.noDoctorEn}</En>
         </div>
       </div>
     );
@@ -218,7 +219,7 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
       <div style={{ position: "relative", width: p(760), flexShrink: 0, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start" }}>
         {logo(`${p(64)}px ${p(96)}px 0 0`)}
         <img
-          src={doctor.photo}
+          src={doctorPhoto(doctor)}
           alt={doctor.name}
           style={{ width: p(760), height: p(869), objectFit: "cover", display: "block" }}
         />
@@ -237,18 +238,32 @@ export default function ClinicScreen({ doctor, onLogoClick }: ClinicScreenProps)
           padding: `${p(64)}px ${p(24)}px ${p(72)}px ${p(96)}px`,
         }}
       >
-        <div style={{ alignSelf: "flex-end", fontSize: p(84), fontWeight: 800, lineHeight: 1.2 }}>
-          {CLINIC.clinicName}
-        </div>
+        <div style={{ alignSelf: "flex-end" }}>{clinicTitle}</div>
 
+        {/* Current patient (or the "queue unavailable" message) */}
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
-          <div style={{ fontSize: p(64), fontWeight: 500, color: c.muted }}>{CLINIC.patientLabel}</div>
-          <PatientNumber value={patientNo} onChange={setPatientNo} p={p} />
+          <div style={{ fontSize: p(60), fontWeight: 500, color: c.muted, lineHeight: 1.2 }}>{CLINIC.patientLabel}</div>
+          <En size={p(34)}>{CLINIC.patientLabelEn}</En>
+          {queueOk ? (
+            <PatientNumber value={patientNo} onChange={setPatientNo} p={p} />
+          ) : (
+            <div style={{ height: p(440), display: "flex", flexDirection: "column", justifyContent: "center", gap: p(12) }}>
+              <div style={{ fontSize: p(84), fontWeight: 800, lineHeight: 1.2 }}>{CLINIC.queueDown}</div>
+              <En size={p(44)}>{CLINIC.queueDownEn}</En>
+            </div>
+          )}
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: p(10) }}>
-          <div style={{ fontSize: p(70), fontWeight: 800, lineHeight: 1.2 }}>{doctor.name}</div>
-          <div style={{ fontSize: p(42), fontWeight: 500, color: c.muted, lineHeight: 1.35 }}>{doctor.specialty}</div>
+        {/* Doctor */}
+        <div style={{ display: "flex", flexDirection: "column", gap: p(14) }}>
+          <div>
+            <div style={{ fontSize: p(62), fontWeight: 800, lineHeight: 1.2 }}>{doctor.name}</div>
+            <En size={p(36)} weight={600} color={c.muted}>{doctor.nameEn}</En>
+          </div>
+          <div>
+            <div style={{ fontSize: p(38), fontWeight: 500, color: c.muted, lineHeight: 1.35 }}>{doctor.specialty}</div>
+            <En size={p(28)}>{doctor.specialtyEn}</En>
+          </div>
         </div>
       </div>
     </div>
