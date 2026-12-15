@@ -38,6 +38,10 @@ const c = {
   page: "#FFFFFF",
 };
 
+// Hierarchy: the DOCTOR'S NAME is the clearest line on the screen; the patient
+// number stays large but a bit smaller so the name is easy to read.
+const NUMBER_SIZE = 400;
+
 const AR_FONT = "'IBM Plex Sans Arabic', 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif";
 const EN_FONT = "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif";
 
@@ -103,7 +107,7 @@ function PatientNumber({ value, onChange, p, fit }: PatientNumberProps) {
   };
 
   const common: React.CSSProperties = {
-    fontSize: p(500 * fit),
+    fontSize: p(NUMBER_SIZE * fit),
     fontWeight: 700,
     lineHeight: 0.86,
     color: c.number,
@@ -271,13 +275,13 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
 
         {/* Current patient (or the "queue unavailable" message) */}
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
-          <div style={{ fontSize: p(54), fontWeight: 500, color: c.muted, lineHeight: 1.3 }}>{CLINIC.patientLabel}</div>
-          <En size={p(30)} align="center">{CLINIC.patientLabelEn}</En>
+          <div style={{ fontSize: p(50), fontWeight: 500, color: c.muted, lineHeight: 1.3 }}>{CLINIC.patientLabel}</div>
+          <En size={p(28)} align="center">{CLINIC.patientLabelEn}</En>
           <div style={{ height: p(10) }} />
           {queueOk ? (
             <PatientNumber value={patientNo} onChange={setPatientNo} p={p} fit={fit} />
           ) : (
-            <div style={{ height: p(430 * fit), display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: p(10) }}>
+            <div style={{ height: p(NUMBER_SIZE * 0.86 * fit), display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: p(10) }}>
               <div style={{ fontSize: p(76), fontWeight: 600, lineHeight: 1.25 }}>{CLINIC.queueDown}</div>
               <En size={p(40)} align="center">{CLINIC.queueDownEn}</En>
             </div>
@@ -287,9 +291,9 @@ export default function ClinicScreen({ doctor, queueOk = true, onLogoClick }: Cl
         {/* Doctor — left side of the screen, text left-aligned (portrait stays on the right) */}
         <div style={{ alignSelf: "flex-end", maxWidth: p(980), display: "flex", flexDirection: "column", gap: p(22), textAlign: "left" }}>
           <div>
-            <div style={{ fontSize: p(60), fontWeight: 600, lineHeight: 1.25 }}>{doctor.name}</div>
+            <div style={{ fontSize: p(68), fontWeight: 600, lineHeight: 1.25 }}>{doctor.name}</div>
             <div style={{ height: p(4) }} />
-            <En size={p(34)} color={c.muted} align="left">{doctor.nameEn}</En>
+            <En size={p(38)} color={c.muted} align="left">{doctor.nameEn}</En>
           </div>
           <div>
             <div style={{ fontSize: p(longText ? 32 : 36), fontWeight: 500, color: c.muted, lineHeight: 1.4 }}>{doctor.specialty}</div>
