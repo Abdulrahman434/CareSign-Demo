@@ -2,7 +2,7 @@ import React, { useState, useRef, useLayoutEffect, useEffect } from "react";
 
 import burjeelLogo from "./burjeel_logo.png";
 import { FALLBACK, useCareSignDevice } from "@/lib/caresign";
-import ClinicScreen from "@/ClinicScreen";
+import ClinicScreen, { type HospitalId } from "@/ClinicScreen";
 import { DOCTORS, NO_DOCTOR, doctorPhoto } from "@/lib/doctors";
 
 /**
@@ -11,43 +11,32 @@ import { DOCTORS, NO_DOCTOR, doctorPhoto } from "@/lib/doctors";
  * Concept mirror of demo.careinn.com, intended for the CT repo.
  * Authored at a FIXED 1920x1080 (landscape, Full HD) — the target kiosk size.
  *
- * In CT this would consume the live theme via `const t = useTheme()` from
- * ThemeContext.tsx and labels via `const { tr, dir } = useLocale()`.
- * Here `t` and `L` are inlined so the draft is self-contained and previewable.
- *
  * Three cases (per the brief):
  *   1. No info     -> status "Available", no physician, no patient
  *   2. With doctor  -> Option 1 layout (Room + Physician + small gender)
  *   3. With patient -> Option 2 layout (Room + large gender panel)
- *
- * The <FitScaler> wrapper only exists for previewing the 1920x1080 board
- * inside a narrow viewport. In production the board renders at full size.
  * --------------------------------------------------------------------------
  */
 
-// --- Canvas (locked) -------------------------------------------------------
 const CANVAS = { w: 1920, h: 1080 };
 
-// --- Theme tokens (maps 1:1 to CT ThemeContext `t.*`) ----------------------
 const t = {
-  primary: "#871C55",      // Burjeel burgundy  -> t.primary
-  primaryDeep: "#6E0F2C",  //                   -> t.primaryDeep
-  ink: "#1A1A1A",          //                   -> t.ink
-  muted: "#9A9AA0",        //                   -> t.muted
-  surface: "#FFFFFF",      //                   -> t.surface
-  occupied: "#E0533D",     // status dot (red)
-  available: "#34A853",    // status dot (green)
-  radiusMd: 26,            //                   -> t.radiusMd
-  gutter: 28,              // burgundy frame gap between panels
+  primary: "#871C55",
+  primaryDeep: "#6E0F2C",
+  ink: "#1A1A1A",
+  muted: "#9A9AA0",
+  surface: "#FFFFFF",
+  occupied: "#E0533D",
+  available: "#34A853",
+  radiusMd: 26,
+  gutter: 28,
 };
 
-// --- Gender presentation ---------------------------------------------------
 const GENDER = {
   male: { tintBg: "#E8F2FB", tint: "#2F80C4" },
   female: { tintBg: "#FBE9F1", tint: "#D94F8C" },
 };
 
-// --- Labels (maps to useLocale tr() keys; en/ar/ur later) ------------------
 const L = {
   occupied: "Occupied",
   available: "Available",
@@ -67,7 +56,6 @@ interface FigureIconProps {
   size?: number;
 }
 
-// --- Restroom-style figure, tintable ---------------------------------------
 function FigureIcon({ color, size = 60 }: FigureIconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -90,7 +78,6 @@ interface DoctorCardProps {
   photo?: string;
 }
 
-// Selectable doctor card used in the settings panel (Dallah).
 function DoctorCard({ active, accent, accentSoft, onClick, name, subtitle, photo }: DoctorCardProps) {
   return (
     <button
@@ -171,11 +158,7 @@ function StatusPill({ occupied }: StatusPillProps) {
   const timerRef = useRef<any>(null);
 
   const startHold = () => {
-    // Clear any existing timer just in case
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-    }
-    // Set timer to reload page after 2 seconds of continuous press
+    if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       window.location.reload();
     }, 2000);
@@ -206,7 +189,7 @@ function StatusPill({ occupied }: StatusPillProps) {
         borderRadius: 999,
         cursor: "pointer",
         userSelect: "none",
-        WebkitUserSelect: "none", // For iOS WebView selection prevention
+        WebkitUserSelect: "none",
       }}
       title="Hold to refresh screen"
     >
@@ -269,7 +252,6 @@ interface RoomInfoPanelProps {
   showStatus: boolean;
 }
 
-// --- Room info (left column) ----------------------------------------------
 function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, showStatus }: RoomInfoPanelProps) {
   const [room, setRoom] = useState(initialRoom);
   const [isEditing, setIsEditing] = useState(false);
@@ -292,7 +274,7 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
     if (e.key === "Enter") {
       setRoom(editVal);
       setIsEditing(false);
-      if (onRoomChange) onRoomChange(editVal);
+      onRoomChange?.(editVal);
     } else if (e.key === "Escape") {
       setEditVal(room);
       setIsEditing(false);
@@ -302,7 +284,7 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
   const handleBlur = () => {
     setRoom(editVal);
     setIsEditing(false);
-    if (onRoomChange) onRoomChange(editVal);
+    onRoomChange?.(editVal);
   };
 
   return (
@@ -336,12 +318,9 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
           <div
             onDoubleClick={() => setIsEditing(true)}
             onTouchEnd={(e) => {
-              // Simple double tap detection
               const now = Date.now();
               const lastTap = (e.currentTarget as any).lastTap || 0;
-              if (now - lastTap < 300) {
-                setIsEditing(true);
-              }
+              if (now - lastTap < 300) setIsEditing(true);
               (e.currentTarget as any).lastTap = now;
             }}
             style={{ fontSize: 190, fontWeight: 800, color: t.primary, lineHeight: 1, cursor: "pointer" }}
@@ -358,7 +337,7 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
         <div
           style={{
             width: "100%",
-            background: "rgba(135, 28, 85, 0.08)", // Light tint of Burjeel burgundy
+            background: "rgba(135, 28, 85, 0.08)",
             color: t.primary,
             fontSize: 44,
             fontWeight: 800,
@@ -399,7 +378,6 @@ interface PhysicianRowProps {
   physician: Physician | null;
 }
 
-// --- Physician (Option 1 top-right) ---------------------------------------
 function PhysicianRow({ physician }: PhysicianRowProps) {
   if (!physician) {
     return (
@@ -442,7 +420,6 @@ interface GenderStripProps {
   gender: "male" | "female" | null;
 }
 
-// --- Small gender strip (Option 1 bottom-right) ---------------------------
 function GenderStrip({ gender }: GenderStripProps) {
   if (!gender) {
     return (
@@ -477,7 +454,6 @@ interface GenderPanelLargeProps {
   brandColor?: boolean;
 }
 
-// --- Large gender panel (Option 2) ----------------------------------------
 function GenderPanelLarge({ gender, brandColor }: GenderPanelLargeProps) {
   return (
     <Panel style={{ display: "flex", flexDirection: "column" }}>
@@ -512,7 +488,6 @@ interface CheckIconProps {
   size?: number;
 }
 
-// --- Available state (fills the whole right column) ------------------------
 function CheckIcon({ color, size = 170 }: CheckIconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -556,7 +531,6 @@ interface DoorDisplayProps {
   showStatus: boolean;
 }
 
-// --- The signage board (FIXED 1920x1080) -----------------------------------
 export function DoorDisplay({
   variant,
   occupied,
@@ -584,7 +558,6 @@ export function DoorDisplay({
         fontFamily: "system-ui, sans-serif",
       }}
     >
-      {/* Header */}
       <div
         style={{
           height: 150,
@@ -618,7 +591,6 @@ export function DoorDisplay({
         <StatusPill occupied={occupied} />
       </div>
 
-      {/* Body — burgundy frame shows through the gutters */}
       <div
         style={{
           flex: 1,
@@ -657,7 +629,6 @@ interface SignageStageProps {
   children: React.ReactNode;
 }
 
-// --- Scales the fixed 1920x1080 board to fit the viewport dimensions --------------------
 export function SignageStage({ children }: SignageStageProps) {
   const [scale, setScale] = useState(1);
 
@@ -666,31 +637,22 @@ export function SignageStage({ children }: SignageStageProps) {
       let parentWidth = window.innerWidth;
       let parentHeight = window.innerHeight;
 
-      // Use visualViewport if valid and available
       if (window.visualViewport) {
         if (window.visualViewport.width > 0) parentWidth = window.visualViewport.width;
         if (window.visualViewport.height > 0) parentHeight = window.visualViewport.height;
       }
 
-      // Calculate scale to fit both width and height (contain)
       const scaleX = parentWidth / CANVAS.w;
       const scaleY = parentHeight / CANVAS.h;
-      const computedScale = Math.min(scaleX, scaleY);
-
-      setScale(computedScale);
+      setScale(Math.min(scaleX, scaleY));
     };
 
     update();
     window.addEventListener("resize", update);
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener("resize", update);
-    }
-
+    window.visualViewport?.addEventListener("resize", update);
     return () => {
       window.removeEventListener("resize", update);
-      if (window.visualViewport) {
-        window.visualViewport.removeEventListener("resize", update);
-      }
+      window.visualViewport?.removeEventListener("resize", update);
     };
   }, []);
 
@@ -735,12 +697,11 @@ interface LblProps {
   children: React.ReactNode;
 }
 
-// --- Preview harness (controls are NOT part of the component) --------------
 export default function App() {
   const isLive =
-    window.location.hostname === 'caresign.careinn.com' ||
-    window.location.pathname === '/live' ||
-    window.location.search.includes('live');
+    window.location.hostname === "caresign.careinn.com" ||
+    window.location.pathname === "/live" ||
+    window.location.search.includes("live");
 
   const liveData = useCareSignDevice();
 
@@ -750,44 +711,57 @@ export default function App() {
   const [gender, setGender] = useState<"male" | "female">("male");
   const [showStatus, setShowStatus] = useState(true);
   const [showControls, setShowControls] = useState(false);
-  // Which hospital's screen is shown: Burjeel = patient room board, Dallah = doctor clinic screen
-  const [hospital, setHospital] = useState<"burjeel" | "dallah">("burjeel");
+
+  // Burjeel = patient room board; Dallah & Fakeeh Riyadh = doctor clinic screen
+  const [hospital, setHospital] = useState<HospitalId>("burjeel");
   const [doctorId, setDoctorId] = useState<string>(DOCTORS[0].id);
   const selectedDoctor = DOCTORS.find((d) => d.id === doctorId) ?? null;
-  // Dallah queue health (demo switch): false = queue stuck / not responding
   const [queueOk, setQueueOk] = useState(true);
 
   const [room, setRoom] = useState(FALLBACK.room);
   const [roomType, setRoomType] = useState(FALLBACK.roomType);
   const [physician, setPhysician] = useState<Physician | null>(FALLBACK.physician);
 
-  // Sync with live data if live and not overridden
   useEffect(() => {
     if (isLive && !isOverridden && liveData) {
       setRoom(liveData.room);
       setRoomType(liveData.roomType);
       setOccupied(liveData.occupied);
-      if (liveData.gender) {
-        setGender(liveData.gender);
-      }
+      if (liveData.gender) setGender(liveData.gender);
       setPhysician(liveData.physician);
     }
   }, [liveData, isLive, isOverridden]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     try {
       // @ts-ignore
       if (window.CareSignLed) {
         // @ts-ignore
         occupied ? window.CareSignLed.occupied() : window.CareSignLed.available();
       }
-    } catch (_) { /* normal browser: no bridge, ignore */ }
+    } catch (_) {}
   }, [occupied]);
 
-  // Panel accent: Burjeel keeps its burgundy, Dallah uses its teal (same as the patient number)
-  const accent = hospital === "dallah" ? "#00C4D3" : t.primary;
-  const accentSoft = hospital === "dallah" ? "rgba(0, 196, 211, 0.12)" : "rgba(135, 28, 85, 0.08)";
-  const accentShadow = hospital === "dallah" ? "rgba(0, 196, 211, 0.35)" : "rgba(135, 28, 85, 0.3)";
+  const accent =
+    hospital === "fakeeh-riyadh"
+      ? "#D10044"
+      : hospital === "dallah"
+        ? "#00C4D3"
+        : t.primary;
+
+  const accentSoft =
+    hospital === "fakeeh-riyadh"
+      ? "rgba(0, 138, 171, 0.10)"
+      : hospital === "dallah"
+        ? "rgba(0, 196, 211, 0.12)"
+        : "rgba(135, 28, 85, 0.08)";
+
+  const accentShadow =
+    hospital === "fakeeh-riyadh"
+      ? "rgba(209, 0, 68, 0.30)"
+      : hospital === "dallah"
+        ? "rgba(0, 196, 211, 0.35)"
+        : "rgba(135, 28, 85, 0.3)";
 
   const Btn = ({ active, onClick, children }: BtnProps) => (
     <button
@@ -815,9 +789,10 @@ export default function App() {
     </div>
   );
 
+  const isClinicHospital = hospital === "dallah" || hospital === "fakeeh-riyadh";
+
   return (
     <>
-      {/* Keyframe animations */}
       <style>{`
         @keyframes slideDown {
           from { transform: translateY(-100%); opacity: 0; }
@@ -831,7 +806,6 @@ export default function App() {
 
       {showControls && (
         <>
-          {/* Backdrop layer. Clicking here closes the control panel */}
           <div
             onClick={() => setShowControls(false)}
             style={{
@@ -849,7 +823,6 @@ export default function App() {
             }}
           />
 
-          {/* Settings Dropdown Overlay */}
           <div
             style={{
               position: "fixed",
@@ -870,18 +843,17 @@ export default function App() {
           >
             <div style={{ width: "100%", maxWidth: 1200, display: "flex", flexWrap: "wrap", gap: 32, alignItems: "center", justifyContent: "space-between" }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 32 }}>
-                {/* Hospital */}
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <Lbl>Hospital</Lbl>
                   <div style={{ display: "flex", gap: 8 }}>
                     <Btn active={hospital === "burjeel"} onClick={() => setHospital("burjeel")}>Burjeel</Btn>
                     <Btn active={hospital === "dallah"} onClick={() => setHospital("dallah")}>Dallah</Btn>
+                    <Btn active={hospital === "fakeeh-riyadh"} onClick={() => setHospital("fakeeh-riyadh")}>Fakeeh Riyadh</Btn>
                   </div>
                 </div>
 
                 {hospital === "burjeel" ? (
                   <>
-                    {/* Layout */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                       <Lbl>Layout</Lbl>
                       <div style={{ display: "flex", gap: 8 }}>
@@ -890,7 +862,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Occupancy */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                       <Lbl>Occupancy</Lbl>
                       <div style={{ display: "flex", gap: 8 }}>
@@ -899,7 +870,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Patient Gender */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: occupied ? 1 : 0.4, pointerEvents: occupied ? "auto" : "none" }}>
                       <Lbl>Patient gender</Lbl>
                       <div style={{ display: "flex", gap: 8 }}>
@@ -908,7 +878,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    {/* Status under Room Type */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                       <Lbl>Status under Room Type</Lbl>
                       <div style={{ display: "flex", gap: 8 }}>
@@ -919,46 +888,43 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                  {/* Dallah: choose the doctor shown on the clinic screen */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <Lbl>Doctor</Lbl>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                      {DOCTORS.map((d) => (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <Lbl>Doctor</Lbl>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                        {DOCTORS.map((d) => (
+                          <DoctorCard
+                            key={d.id}
+                            accent={accent}
+                            accentSoft={accentSoft}
+                            active={doctorId === d.id}
+                            onClick={() => setDoctorId(d.id)}
+                            name={d.name}
+                            subtitle={d.specialty}
+                            photo={doctorPhoto(d)}
+                          />
+                        ))}
                         <DoctorCard
-                          key={d.id}
                           accent={accent}
                           accentSoft={accentSoft}
-                          active={doctorId === d.id}
-                          onClick={() => setDoctorId(d.id)}
-                          name={d.name}
-                          subtitle={d.specialty}
-                          photo={doctorPhoto(d)}
+                          active={doctorId === NO_DOCTOR}
+                          onClick={() => setDoctorId(NO_DOCTOR)}
+                          name="No doctor"
+                          subtitle="Not in the clinic"
                         />
-                      ))}
-                      <DoctorCard
-                        accent={accent}
-                        accentSoft={accentSoft}
-                        active={doctorId === NO_DOCTOR}
-                        onClick={() => setDoctorId(NO_DOCTOR)}
-                        name="No doctor"
-                        subtitle="Not in the clinic"
-                      />
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Dallah: queue health (what the screen shows if the queue hangs) */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <Lbl>Queue</Lbl>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <Btn active={queueOk} onClick={() => setQueueOk(true)}>Working</Btn>
-                      <Btn active={!queueOk} onClick={() => setQueueOk(false)}>Stuck</Btn>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <Lbl>Queue</Lbl>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Btn active={queueOk} onClick={() => setQueueOk(true)}>Working</Btn>
+                        <Btn active={!queueOk} onClick={() => setQueueOk(false)}>Stuck</Btn>
+                      </div>
                     </div>
-                  </div>
                   </>
                 )}
               </div>
 
-              {/* Close/Apply Action */}
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8 }}>
                 <button
                   onClick={() => setShowControls(false)}
@@ -979,20 +945,19 @@ export default function App() {
                 >
                   Apply & Close
                 </button>
-                {isOverridden && (
-                  <span style={{ fontSize: 11, color: t.primary, fontWeight: 600 }}>
-                    ⚠️ Overriding API (Refresh to reset)
-                  </span>
-                )}
               </div>
             </div>
           </div>
         </>
       )}
 
-      {/* Scaled Full-Screen Preview using SignageStage */}
-      {hospital === "dallah" ? (
-        <ClinicScreen doctor={selectedDoctor} queueOk={queueOk} onLogoClick={() => setShowControls(prev => !prev)} />
+      {isClinicHospital ? (
+        <ClinicScreen
+          doctor={selectedDoctor}
+          queueOk={queueOk}
+          hospital={hospital}
+          onLogoClick={() => setShowControls((v) => !v)}
+        />
       ) : (
         <SignageStage>
           <DoorDisplay
@@ -1000,15 +965,15 @@ export default function App() {
             occupied={occupied}
             gender={gender}
             physician={physician}
-            brandColor={false}
-            showStatus={showStatus}
+            brandColor={isOverridden}
             room={room}
             roomType={roomType}
-            onLogoClick={() => setShowControls(prev => !prev)}
             onRoomChange={(newRoom) => {
               setRoom(newRoom);
               setIsOverridden(true);
             }}
+            showStatus={showStatus}
+            onLogoClick={() => setShowControls((v) => !v)}
           />
         </SignageStage>
       )}

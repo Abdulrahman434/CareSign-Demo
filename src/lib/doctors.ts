@@ -35,8 +35,8 @@ export const DOCTORS: Doctor[] = [
   {
     id: "alzahrani",
     gender: "male",
-    name: "أحمد الزهراني",
-    nameEn: "Ahmed Alzahrani",
+    name: "بروفيسور أحمد الزهراني",
+    nameEn: "Prof. Ahmed Alzahrani",
     specialty: "استشاري طب الأطفال وأمراض الحساسية والمناعة لدى الأطفال",
     specialtyEn: "Consultant, Pediatrics, Allergy & Immunology",
     photo: alzahrani,
