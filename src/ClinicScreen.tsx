@@ -25,8 +25,8 @@ export const CLINIC = {
   patientLabel: "رقم المريض الحالي",
   patientLabelEn: "Current Patient Number",
   patientNo: "27",
-  noPatient: "رقم المريض الحالي",
-  noPatientEn: "Current Ticket Number",
+  noPatient: "لا يوجد مريض حالياً",
+  noPatientEn: "No Active Patient",
   noDoctor: "لا يوجد طبيب في العيادة حالياً",
   noDoctorEn: "No doctor in the clinic at the moment",
   queueDown: "الطابور غير متاح مؤقتاً",
@@ -50,11 +50,17 @@ function normalizePatientNumber(raw?: string | number | null): string {
 }
 
 function syncLedState(state: RoomLedState) {
-  const bridge = (window as any).CareSignLed || (window as any).LedBridge;
+  const bridge = (window as any).CareSignLed;
   if (!bridge) return;
   try {
-    if (typeof bridge.setState === "function") bridge.setState(state);
-    else if (typeof bridge.setLedState === "function") bridge.setLedState(state);
+    if (state === "VACANT") {
+      if (typeof bridge.available === "function") bridge.available();
+    } else if (state === "IN_SESSION") {
+      if (typeof bridge.occupied === "function") bridge.occupied();
+    } else if (state === "OVERTIME") {
+      if (typeof bridge.blink === "function") bridge.blink(255, 190, 0, 6);
+      if (typeof bridge.setColor === "function") bridge.setColor(255, 170, 0);
+    }
   } catch {
     // تجاهل أخطاء الجسر في المتصفح
   }
@@ -802,4 +808,5 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
     </div>
   );
 }
+
 
