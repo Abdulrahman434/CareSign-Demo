@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+﻿import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import "./clinic-fonts.css";
 import dallahLogo from "./assets/dallah_logo.png";
@@ -709,19 +709,15 @@ export default function ClinicScreen({
                     marginTop: p(12),
                     padding: `${p(6)}px ${p(20)}px`,
                     borderRadius: 999,
-                    background: sessionClock.isOvertime ? "rgba(185,28,28,0.12)" : "rgba(0,0,0,0.05)",
-                    color: sessionClock.isOvertime ? c.overtime : brandAccentColor,
+                    background: "rgba(0,0,0,0.05)",
+                    color: brandAccentColor,
                     fontSize: p(isCalling ? 28 : 22),
                     fontWeight: 700,
                   }}
                 >
-                  {sessionClock.label}
+                  {CLINIC.inSessionAr}
                 </div>
-                {sessionClock.isOvertime && (
-                  <div style={{ marginTop: p(4), fontSize: p(20), fontWeight: 600, color: c.overtime }}>
-                    {CLINIC.overtimeEn}
-                  </div>
-                )}
+
               </>
             )}
           </div>
