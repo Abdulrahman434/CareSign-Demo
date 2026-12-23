@@ -945,6 +945,11 @@ export default function App() {
                 >
                   Apply & Close
                 </button>
+                {hospital === "burjeel" && isOverridden && (
+                  <span style={{ fontSize: 11, color: t.primary, fontWeight: 600 }}>
+                    ⚠️ Overriding API (Refresh to reset)
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -965,7 +970,7 @@ export default function App() {
             occupied={occupied}
             gender={gender}
             physician={physician}
-            brandColor={isOverridden}
+            brandColor={false}
             room={room}
             roomType={roomType}
             onRoomChange={(newRoom) => {
