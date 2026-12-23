@@ -125,7 +125,7 @@ function formatSessionClock(remainingMs: number): { label: string; isOvertime: b
     const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
     const ss = String(totalSec % 60).padStart(2, "0");
     return {
-      label: `${hasPatient ? "الغرفة متاحة جاهزة للدخول" : "الغرفة متاحة جاهزة للدخول"} · ${mm}:${ss}`,
+      label: `الغرفة متاحة جاهزة للدخول`,
       isOvertime: false,
     };
   }
@@ -715,7 +715,7 @@ export default function ClinicScreen({
                     fontWeight: 700,
                   }}
                 >
-                  {hasPatient ? "الغرفة متاحة جاهزة للدخول" : "الغرفة متاحة جاهزة للدخول"}
+                  {!hasPatient ? "الغرفة متاحة جاهزة للدخول" : null}
                 </div>
 
               </>
