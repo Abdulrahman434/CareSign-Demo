@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+﻿import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import "./clinic-fonts.css";
 import dallahLogo from "./assets/dallah_logo.png";
@@ -35,6 +35,30 @@ export const CLINIC = {
 
 const CALL_HOLD_MS = 2 * 60 * 1000; // 2 minutes
 const BLINK_DURATION_MS = 3200; // ~4 smooth blinks then holds steady
+const SESSION_DURATION_MS = 10 * 60 * 1000; // 10 minutes
+const OVERTIME_CHECK_MS = 1000;
+
+type RoomLedState = "VACANT" | "IN_SESSION" | "OVERTIME";
+
+function normalizePatientNumber(raw?: string | number | null): string {
+  if (raw === null || raw === undefined) return "";
+  const cleaned = String(raw).trim();
+  if (!cleaned || cleaned === "--" || cleaned === "0" || Number(cleaned) === 0) {
+    return "";
+  }
+  return cleaned;
+}
+
+function syncLedState(state: RoomLedState) {
+  const bridge = (window as any).CareSignLed || (window as any).LedBridge;
+  if (!bridge) return;
+  try {
+    if (typeof bridge.setState === "function") bridge.setState(state);
+    else if (typeof bridge.setLedState === "function") bridge.setLedState(state);
+  } catch {
+    // تجاهل أخطاء الجسر في المتصفح
+  }
+}
 
 export type HospitalId = "dallah" | "burjeel" | "fakeeh-riyadh";
 
@@ -229,7 +253,47 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
   }, [externalPatientNo]);
 
   const patientNo = internalPatientNo.trim();
-  const hasPatient = queueOk && patientNo !== "" && patientNo !== "--";
+  const normalizedPatientNo = normalizePatientNumber(patientNo);
+  const hasPatient = queueOk && normalizedPatientNo !== "";
+  const [sessionStartMs, setSessionStartMs] = useState<number | null>(null);
+  const [isOvertime, setIsOvertime] = useState(false);
+  const lastLedStateRef = useRef<RoomLedState | null>(null);
+
+  useEffect(() => {
+    if (!hasPatient) {
+      setSessionStartMs(null);
+      setIsOvertime(false);
+      return;
+    }
+    if (normalizedPatientNo !== normalizePatientNumber(prevPatientRef.current)) {
+      setSessionStartMs(Date.now());
+      setIsOvertime(false);
+    } else if (sessionStartMs === null) {
+      setSessionStartMs(Date.now());
+    }
+  }, [hasPatient, normalizedPatientNo, sessionStartMs]);
+
+  useEffect(() => {
+    if (!hasPatient || sessionStartMs === null) return;
+    const check = () => {
+      setIsOvertime(Date.now() - sessionStartMs >= SESSION_DURATION_MS);
+    };
+    check();
+    const id = window.setInterval(check, OVERTIME_CHECK_MS);
+    return () => window.clearInterval(id);
+  }, [hasPatient, sessionStartMs]);
+
+  useEffect(() => {
+    const nextState: RoomLedState = !hasPatient
+      ? "VACANT"
+      : isOvertime
+        ? "OVERTIME"
+        : "IN_SESSION";
+    if (lastLedStateRef.current !== nextState) {
+      lastLedStateRef.current = nextState;
+      syncLedState(nextState);
+    }
+  }, [hasPatient, isOvertime]);
 
   const [mode, setMode] = useState<DisplayMode>(hasPatient ? "calling" : "no-patient");
   const [isBlinking, setIsBlinking] = useState(false);
@@ -738,3 +802,4 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
     </div>
   );
 }
+
