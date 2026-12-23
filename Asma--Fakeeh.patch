@@ -1,0 +1,1502 @@
+diff --git a/DoorDisplaySignage.tsx b/DoorDisplaySignage.tsx
+index 3f88be1..a0be23f 100644
+--- a/DoorDisplaySignage.tsx
++++ b/DoorDisplaySignage.tsx
+@@ -4,21 +4,10 @@ import burjeelLogo from "./burjeel_logo.png";
+ import { FALLBACK, useCareSignDevice } from "@/lib/caresign";
+ import ClinicScreen, { type HospitalId } from "@/ClinicScreen";
+ import { DOCTORS, NO_DOCTOR, doctorPhoto } from "@/lib/doctors";
+-
+-/**
+- * CareInn — Door Display Signage (first draft)
+- * --------------------------------------------------------------------------
+- * Concept mirror of demo.careinn.com, intended for the CT repo.
+- * Authored at a FIXED 1920x1080 (landscape, Full HD) — the target kiosk size.
+- *
+- * Three cases (per the brief):
+- *   1. No info     -> status "Available", no physician, no patient
+- *   2. With doctor  -> Option 1 layout (Room + Physician + small gender)
+- *   3. With patient -> Option 2 layout (Room + large gender panel)
+- * --------------------------------------------------------------------------
+- */
++import { reportSignState } from "@/lib/doctorPage";
+ 
+ const CANVAS = { w: 1920, h: 1080 };
++const SESSION_DURATION_SEC = 600; // 10 دقائق لكل مريض
+ 
+ const t = {
+   primary: "#871C55",
+@@ -27,6 +16,7 @@ const t = {
+   muted: "#9A9AA0",
+   surface: "#FFFFFF",
+   occupied: "#E0533D",
++  overtime: "#B91C1C",
+   available: "#34A853",
+   radiusMd: 26,
+   gutter: 28,
+@@ -39,6 +29,7 @@ const GENDER = {
+ 
+ const L = {
+   occupied: "Occupied",
++  overtime: "Overtime",
+   available: "Available",
+   roomInfo: "ROOM INFO",
+   attendingPhysician: "ATTENDING PHYSICIAN",
+@@ -49,8 +40,93 @@ const L = {
+   male: "MALE",
+   female: "FEMALE",
+   readyForAdmission: "Ready for admission",
++  inSessionLabel: "In Session",
++  overtimeNotice: "10-minute session limit reached — awaiting checkout",
+ };
+ 
++export type LedSignState = "Working" | "Stuck";
++export type RoomPhase = "VACANT" | "IN_SESSION" | "OVERTIME";
++
++interface CareSignLedBridge {
++  setState?: (state: LedSignState) => void;
++  working?: () => void;
++  stuck?: () => void;
++  occupied?: () => void;
++  available?: () => void;
++  blink?: (r: number, g: number, b: number, times: number) => void;
++  setColor?: (r: number, g: number, b: number) => void;
++  off?: () => void;
++}
++
++function getCareSignLedBridge(): CareSignLedBridge | undefined {
++  return (window as unknown as { CareSignLed?: CareSignLedBridge }).CareSignLed;
++}
++
++function sendLedQueueState(state: LedSignState): void {
++  try {
++    const bridge = getCareSignLedBridge();
++    if (!bridge) return;
++    if (typeof bridge.setState === "function") {
++      bridge.setState(state);
++      return;
++    }
++    if (state === "Working" && typeof bridge.working === "function") {
++      bridge.working();
++    } else if (state === "Stuck" && typeof bridge.stuck === "function") {
++      bridge.stuck();
++    }
++  } catch {
++    // تجاهل بأمان خارج غلاف WebView
++  }
++}
++
++function sendLedRoomPhase(phase: RoomPhase): void {
++  try {
++    const bridge = getCareSignLedBridge();
++    if (!bridge) return;
++    if (phase === "VACANT") {
++      bridge.available?.();
++    } else if (phase === "IN_SESSION") {
++      bridge.occupied?.();
++    } else if (phase === "OVERTIME") {
++      if (typeof bridge.blink === "function") {
++        bridge.blink(255, 0, 0, 3);
++      } else {
++        bridge.occupied?.();
++      }
++    }
++  } catch {
++    // تجاهل بأمان خارج غلاف WebView
++  }
++}
++
++function normalizeRoomLabel(value: string | null | undefined): string {
++  const trimmed = (value ?? "").trim();
++  if (!trimmed || trimmed === "0") return "ROOM";
++  return trimmed;
++}
++
++function formatTimerText(remainingSec: number): { text: string; isOvertime: boolean } {
++  if (remainingSec >= 0) {
++    const mins = Math.ceil(remainingSec / 60);
++    const secs = remainingSec % 60;
++    const mm = String(Math.floor(remainingSec / 60)).padStart(2, "0");
++    const ss = String(secs).padStart(2, "0");
++    return {
++      text: `${L.inSessionLabel} · ${mm}:${ss} (${mins}m left)`,
++      isOvertime: false,
++    };
++  }
++  const overSec = Math.abs(remainingSec);
++  const overMins = Math.max(1, Math.ceil(overSec / 60));
++  const mm = String(Math.floor(overSec / 60)).padStart(2, "0");
++  const ss = String(overSec % 60).padStart(2, "0");
++  return {
++    text: `${L.overtime} +${mm}:${ss} (+${overMins}m)`,
++    isOvertime: true,
++  };
++}
++
+ interface FigureIconProps {
+   color: string;
+   size?: number;
+@@ -152,9 +228,10 @@ function DoctorCard({ active, accent, accentSoft, onClick, name, subtitle, photo
+ 
+ interface StatusPillProps {
+   occupied: boolean;
++  isOvertime: boolean;
+ }
+ 
+-function StatusPill({ occupied }: StatusPillProps) {
++function StatusPill({ occupied, isOvertime }: StatusPillProps) {
+   const timerRef = useRef<any>(null);
+ 
+   const startHold = () => {
+@@ -171,6 +248,9 @@ function StatusPill({ occupied }: StatusPillProps) {
+     }
+   };
+ 
++  const dotColor = !occupied ? t.available : isOvertime ? t.overtime : t.occupied;
++  const label = !occupied ? L.available : isOvertime ? L.overtime : L.occupied;
++
+   return (
+     <span
+       onMouseDown={startHold}
+@@ -182,9 +262,9 @@ function StatusPill({ occupied }: StatusPillProps) {
+         display: "inline-flex",
+         alignItems: "center",
+         background: t.surface,
+-        color: t.ink,
++        color: isOvertime ? t.overtime : t.ink,
+         fontSize: 30,
+-        fontWeight: 600,
++        fontWeight: 700,
+         padding: "14px 34px",
+         borderRadius: 999,
+         cursor: "pointer",
+@@ -198,11 +278,11 @@ function StatusPill({ occupied }: StatusPillProps) {
+           width: 16,
+           height: 16,
+           borderRadius: 999,
+-          background: occupied ? t.occupied : t.available,
++          background: dotColor,
+           marginRight: 14,
+         }}
+       />
+-      {occupied ? L.occupied : L.available}
++      {label}
+     </span>
+   );
+ }
+@@ -250,17 +330,19 @@ interface RoomInfoPanelProps {
+   onRoomChange?: (newRoom: string) => void;
+   occupied: boolean;
+   showStatus: boolean;
++  remainingSec: number;
+ }
+ 
+-function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, showStatus }: RoomInfoPanelProps) {
+-  const [room, setRoom] = useState(initialRoom);
++function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, showStatus, remainingSec }: RoomInfoPanelProps) {
++  const [room, setRoom] = useState(normalizeRoomLabel(initialRoom));
+   const [isEditing, setIsEditing] = useState(false);
+-  const [editVal, setEditVal] = useState(initialRoom);
++  const [editVal, setEditVal] = useState(normalizeRoomLabel(initialRoom));
+   const inputRef = useRef<HTMLInputElement>(null);
+ 
+   useEffect(() => {
+-    setRoom(initialRoom);
+-    setEditVal(initialRoom);
++    const normalized = normalizeRoomLabel(initialRoom);
++    setRoom(normalized);
++    setEditVal(normalized);
+   }, [initialRoom]);
+ 
+   useLayoutEffect(() => {
+@@ -270,22 +352,24 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
+     }
+   }, [isEditing]);
+ 
++  const commitRoom = (val: string) => {
++    const normalized = normalizeRoomLabel(val);
++    setRoom(normalized);
++    setEditVal(normalized);
++    setIsEditing(false);
++    onRoomChange?.(normalized);
++  };
++
+   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+     if (e.key === "Enter") {
+-      setRoom(editVal);
+-      setIsEditing(false);
+-      onRoomChange?.(editVal);
++      commitRoom(editVal);
+     } else if (e.key === "Escape") {
+       setEditVal(room);
+       setIsEditing(false);
+     }
+   };
+ 
+-  const handleBlur = () => {
+-    setRoom(editVal);
+-    setIsEditing(false);
+-    onRoomChange?.(editVal);
+-  };
++  const timerInfo = formatTimerText(remainingSec);
+ 
+   return (
+     <Panel style={{ display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
+@@ -299,7 +383,7 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
+             value={editVal}
+             onChange={(e) => setEditVal(e.target.value)}
+             onKeyDown={handleKeyDown}
+-            onBlur={handleBlur}
++            onBlur={() => commitRoom(editVal)}
+             style={{
+               fontSize: 140,
+               fontWeight: 800,
+@@ -330,38 +414,43 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
+           </div>
+         )}
+         <div style={{ fontSize: 86, fontWeight: 700, color: t.ink, marginTop: 28, lineHeight: 1.05 }}>
+-          {roomType}
++          {roomType || "Consultation Room"}
+         </div>
+       </div>
++
+       {showStatus && occupied && (
+         <div
+           style={{
+             width: "100%",
+-            background: "rgba(135, 28, 85, 0.08)",
+-            color: t.primary,
+-            fontSize: 44,
++            background: timerInfo.isOvertime ? "rgba(185, 28, 28, 0.12)" : "rgba(135, 28, 85, 0.08)",
++            color: timerInfo.isOvertime ? t.overtime : t.primary,
++            fontSize: 38,
+             fontWeight: 800,
+-            padding: "24px 0",
++            padding: "22px 24px",
+             borderRadius: 16,
+             textAlign: "center",
+-            letterSpacing: 2,
+-            textTransform: "uppercase",
+             display: "flex",
++            flexDirection: "column",
+             alignItems: "center",
+             justifyContent: "center",
++            gap: 6,
+             boxSizing: "border-box",
+           }}
+         >
+-          <span
+-            style={{
+-              width: 20,
+-              height: 20,
+-              borderRadius: 999,
+-              background: t.primary,
+-              marginRight: 16,
+-            }}
+-          />
+-          {L.occupied}
++          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
++            <span
++              style={{
++                width: 20,
++                height: 20,
++                borderRadius: 999,
++                background: timerInfo.isOvertime ? t.overtime : t.primary,
++              }}
++            />
++            <span>{timerInfo.text}</span>
++          </div>
++          {timerInfo.isOvertime && (
++            <span style={{ fontSize: 22, fontWeight: 600 }}>{L.overtimeNotice}</span>
++          )}
+         </div>
+       )}
+     </Panel>
+@@ -529,6 +618,8 @@ interface DoorDisplayProps {
+   roomType?: string;
+   onRoomChange?: (newRoom: string) => void;
+   showStatus: boolean;
++  remainingSec: number;
++  isOvertime: boolean;
+ }
+ 
+ export function DoorDisplay({
+@@ -542,6 +633,8 @@ export function DoorDisplay({
+   roomType = FALLBACK.roomType,
+   onRoomChange,
+   showStatus,
++  remainingSec,
++  isOvertime,
+ }: DoorDisplayProps) {
+   const safeGender = occupied ? gender : null;
+   const safePhysician = occupied ? physician : null;
+@@ -588,7 +681,7 @@ export function DoorDisplay({
+             }}
+           />
+         </div>
+-        <StatusPill occupied={occupied} />
++        <StatusPill occupied={occupied} isOvertime={isOvertime} />
+       </div>
+ 
+       <div
+@@ -601,7 +694,14 @@ export function DoorDisplay({
+           paddingTop: 0,
+         }}
+       >
+-        <RoomInfoPanel room={room} roomType={roomType} onRoomChange={onRoomChange} occupied={occupied} showStatus={showStatus} />
++        <RoomInfoPanel
++          room={room}
++          roomType={roomType}
++          onRoomChange={onRoomChange}
++          occupied={occupied}
++          showStatus={showStatus}
++          remainingSec={remainingSec}
++        />
+ 
+         {!occupied ? (
+           <AvailablePanel />
+@@ -712,36 +812,88 @@ export default function App() {
+   const [showStatus, setShowStatus] = useState(true);
+   const [showControls, setShowControls] = useState(false);
+ 
+-  // Burjeel = patient room board; Dallah & Fakeeh Riyadh = doctor clinic screen
++  // عدّاد الجلسة (10 دقائق = 600 ثانية؛ سالب = تجاوز الوقت)
++  const [sessionEndMs, setSessionEndMs] = useState<number | null>(null);
++  const [nowMs, setNowMs] = useState<number>(() => Date.now());
++
+   const [hospital, setHospital] = useState<HospitalId>("burjeel");
+   const [doctorId, setDoctorId] = useState<string>(DOCTORS[0].id);
+   const selectedDoctor = DOCTORS.find((d) => d.id === doctorId) ?? null;
+   const [queueOk, setQueueOk] = useState(true);
+ 
+-  const [room, setRoom] = useState(FALLBACK.room);
++  const [room, setRoom] = useState(normalizeRoomLabel(FALLBACK.room));
+   const [roomType, setRoomType] = useState(FALLBACK.roomType);
+   const [physician, setPhysician] = useState<Physician | null>(FALLBACK.physician);
+ 
++  const lastSentRef = useRef<string>("");
++  const isClinicHospital = hospital === "dallah" || hospital === "fakeeh-riyadh";
++
++  const startSession = () => {
++    setOccupied(true);
++    setSessionEndMs(Date.now() + SESSION_DURATION_SEC * 1000);
++    setNowMs(Date.now());
++    setIsOverridden(true);
++  };
++
++  const endSession = () => {
++    setOccupied(false);
++    setSessionEndMs(null);
++    setIsOverridden(true);
++  };
++
++  const extendSession = (extraMinutes = 5) => {
++    const base = sessionEndMs && sessionEndMs > Date.now() ? sessionEndMs : Date.now();
++    setOccupied(true);
++    setSessionEndMs(base + extraMinutes * 60 * 1000);
++    setIsOverridden(true);
++  };
++
+   useEffect(() => {
+     if (isLive && !isOverridden && liveData) {
+-      setRoom(liveData.room);
++      setRoom(normalizeRoomLabel(liveData.room));
+       setRoomType(liveData.roomType);
+       setOccupied(liveData.occupied);
++      if (liveData.occupied) {
++        setSessionEndMs((prev) => prev ?? Date.now() + SESSION_DURATION_SEC * 1000);
++      } else {
++        setSessionEndMs(null);
++      }
+       if (liveData.gender) setGender(liveData.gender);
+       setPhysician(liveData.physician);
+     }
+   }, [liveData, isLive, isOverridden]);
+ 
+   useEffect(() => {
+-    try {
+-      // @ts-ignore
+-      if (window.CareSignLed) {
+-        // @ts-ignore
+-        occupied ? window.CareSignLed.occupied() : window.CareSignLed.available();
+-      }
+-    } catch (_) {}
++    if (!occupied) return;
++    setNowMs(Date.now());
++    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
++    return () => window.clearInterval(id);
+   }, [occupied]);
+ 
++  const remainingSec = occupied && sessionEndMs ? Math.floor((sessionEndMs - nowMs) / 1000) : 0;
++  const isOvertime = occupied && sessionEndMs !== null && remainingSec < 0;
++  const roomPhase: RoomPhase = !occupied ? "VACANT" : isOvertime ? "OVERTIME" : "IN_SESSION";
++
++  useEffect(() => {
++    if (isClinicHospital) {
++      const state: LedSignState = queueOk ? "Working" : "Stuck";
++      const key = `queue:${state}`;
++      if (lastSentRef.current === key) return;
++      lastSentRef.current = key;
++      sendLedQueueState(state);
++    } else {
++      const key = `phase:${roomPhase}`;
++      if (lastSentRef.current === key) return;
++      lastSentRef.current = key;
++      sendLedRoomPhase(roomPhase);
++    }
++  }, [isClinicHospital, queueOk, roomPhase]);
++
++  // The clinic screen reports its own state to the doctor's page.
++  useEffect(() => {
++    if (!isClinicHospital) reportSignState({ screen: "room" });
++  }, [isClinicHospital]);
++
+   const accent =
+     hospital === "fakeeh-riyadh"
+       ? "#D10044"
+@@ -789,8 +941,6 @@ export default function App() {
+     </div>
+   );
+ 
+-  const isClinicHospital = hospital === "dallah" || hospital === "fakeeh-riyadh";
+-
+   return (
+     <>
+       <style>{`
+@@ -863,10 +1013,13 @@ export default function App() {
+                     </div>
+ 
+                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+-                      <Lbl>Occupancy</Lbl>
+-                      <div style={{ display: "flex", gap: 8 }}>
+-                        <Btn active={occupied} onClick={() => { setOccupied(true); setIsOverridden(true); }}>Occupied</Btn>
+-                        <Btn active={!occupied} onClick={() => { setOccupied(false); setIsOverridden(true); }}>Available (no info)</Btn>
++                      <Lbl>Session (10m)</Lbl>
++                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
++                        <Btn active={occupied && !isOvertime} onClick={startSession}>Start 10m</Btn>
++                        <Btn active={!occupied} onClick={endSession}>End / Available</Btn>
++                        {occupied && (
++                          <Btn active={isOvertime} onClick={() => extendSession(5)}>Extend +5m</Btn>
++                        )}
+                       </div>
+                     </div>
+ 
+@@ -974,10 +1127,12 @@ export default function App() {
+             room={room}
+             roomType={roomType}
+             onRoomChange={(newRoom) => {
+-              setRoom(newRoom);
++              setRoom(normalizeRoomLabel(newRoom));
+               setIsOverridden(true);
+             }}
+             showStatus={showStatus}
++            remainingSec={remainingSec}
++            isOvertime={isOvertime}
+             onLogoClick={() => setShowControls((v) => !v)}
+           />
+         </SignageStage>
+diff --git a/package-lock.json b/package-lock.json
+index 91a9602..490c1fc 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -8,6 +8,7 @@
+       "name": "careinn-door-display-signage",
+       "version": "0.0.0",
+       "dependencies": {
++        "qrcode-generator": "^1.4.4",
+         "react": "^18.3.1",
+         "react-dom": "^18.3.1"
+       },
+@@ -2136,9 +2137,6 @@
+         "arm"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2153,9 +2151,6 @@
+         "arm"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2170,9 +2165,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2187,9 +2179,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2204,9 +2193,6 @@
+         "loong64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2221,9 +2207,6 @@
+         "loong64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2238,9 +2221,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2255,9 +2235,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2272,9 +2249,6 @@
+         "riscv64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2289,9 +2263,6 @@
+         "riscv64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2306,9 +2277,6 @@
+         "s390x"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2323,9 +2291,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2340,9 +2305,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -3081,6 +3043,12 @@
+         "node": "^10 || ^12 || >=14"
+       }
+     },
++    "node_modules/qrcode-generator": {
++      "version": "1.4.4",
++      "resolved": "https://registry.npmjs.org/qrcode-generator/-/qrcode-generator-1.4.4.tgz",
++      "integrity": "sha512-HM7yY8O2ilqhmULxGMpcHSF1EhJJ9yBj8gvDEuZ6M+KGJ0YY2hKpnXvRD+hZPLrDVck3ExIGhmPtSdcjC+guuw==",
++      "license": "MIT"
++    },
+     "node_modules/react": {
+       "version": "18.3.1",
+       "resolved": "https://registry.npmjs.org/react/-/react-18.3.1.tgz",
+diff --git a/package.json b/package.json
+index 04873e4..2a3118f 100644
+--- a/package.json
++++ b/package.json
+@@ -9,6 +9,7 @@
+     "preview": "vite preview"
+   },
+   "dependencies": {
++    "qrcode-generator": "^1.4.4",
+     "react": "^18.3.1",
+     "react-dom": "^18.3.1"
+   },
+diff --git a/src/ClinicScreen.tsx b/src/ClinicScreen.tsx
+index 3c95389..4b4271e 100644
+--- a/src/ClinicScreen.tsx
++++ b/src/ClinicScreen.tsx
+@@ -5,38 +5,40 @@ import dallahLogo from "./assets/dallah_logo.png";
+ import fakeehLogo from "./assets/fakeeh_riyadh_logo.png";
+ import corridor from "./assets/clinic_corridor.jpg";
+ import { doctorPhoto, type Doctor } from "./lib/doctors";
+-
+-/**
+- * Dallah clinic waiting-room screen — bilingual (Arabic + English).
+- * Typography: IBM Plex Sans Arabic for Arabic, Inter for English and numbers
+- * (bundled in src/assets/fonts, see src/clinic-fonts.css — works offline).
+- * Fluid layout: fills ANY screen (10" 16:10 tablets, 4:3, 16:9 ...) with no
+- * empty bars. Sizes are authored for 1920x1080 and multiplied by a scale
+- * factor (min of width/1920 and height/1080); the leftover space is absorbed
+- * by the flex layout.
+- *
+- * Settings: tap the Dallah logo. Double-click (or double-tap) the patient
+- * number to change it on the device.
+- */
++import { nextTicket, onDoctorAction, reportSignState, type VisitPhase } from "./lib/doctorPage";
++import StatusLabel from "./StatusLabel";
+ 
+ export const CLINIC = {
+   clinicName: "عيادة 3",
+-  clinicNameEn: "Clinic 3",   // shown under the Arabic name as ONE bilingual element
++  clinicNameEn: "Clinic 3",
+   patientLabel: "رقم المريض الحالي",
+   patientLabelEn: "Current Patient Number",
+-  patientNo: "27",
+-  noPatient: "رقم المريض الحالي",
+-  noPatientEn: "Current Ticket Number",
++  patientNo: "", // the number appears when the doctor calls
++  lastPatientNo: "27",
++  noPatient: "لا يوجد مريض حالياً",
++  noPatientEn: "No Patient Currently",
+   noDoctor: "لا يوجد طبيب في العيادة حالياً",
+   noDoctorEn: "No doctor in the clinic at the moment",
+   queueDown: "الطابور غير متاح مؤقتاً",
+   queueDownEn: "Queue temporarily unavailable",
++  inSessionAr: "جاري الكشف",
++  overtimeAr: "تجاوز الوقت المحدد",
+ };
+ 
+-const CALL_HOLD_MS = 2 * 60 * 1000; // 2 minutes
++const CALL_HOLD_MS = 2 * 60 * 1000; // 2 minutes before compact mode
+ const BLINK_DURATION_MS = 3200; // ~4 smooth blinks then holds steady
++const SESSION_DURATION_MS = 10 * 60 * 1000; // 10 minutes per patient
+ 
+ export type HospitalId = "dallah" | "burjeel" | "fakeeh-riyadh";
++type RoomLedState = VisitPhase | "off";
++
++interface CareSignLedBridge {
++  available?: () => void;
++  occupied?: () => void;
++  off?: () => void;
++  setColor?: (r: number, g: number, b: number) => void;
++  blink?: (r: number, g: number, b: number, times: number) => void;
++}
+ 
+ export interface HospitalTheme {
+   id: HospitalId;
+@@ -64,33 +66,82 @@ export const HOSPITAL_THEMES: Record<HospitalId, HospitalTheme> = {
+     accent: "#1F3A52",
+     logo: dallahLogo,
+   },
+- "fakeeh-riyadh": {
++  "fakeeh-riyadh": {
+     id: "fakeeh-riyadh",
+     nameAr: "مستشفيات فقيه • الرياض",
+     nameEn: "Dr. Soliman Fakeeh Hospital • Riyadh",
+     primary: "#D10044",
+     accent: "#008AAB",
+     logo: fakeehLogo,
+-
+   },
+ };
+ 
+ const c = {
+-  number: "#00C4D3",  // brand primary
+-  ink: "#4A4E4F",     // brand accent (replaces black)
++  number: "#00C4D3",
++  ink: "#4A4E4F",
+   muted: "#5A6264",
+-  muted2: "#6B7477",  // English secondary lines
++  muted2: "#6B7477",
+   page: "#FFFFFF",
++  overtime: "#B91C1C",
+ };
+ 
+-// Hierarchy: the DOCTOR'S NAME is the clearest line on the screen; the patient
+-// number stays large but a bit smaller so the name is easy to read.
+ const NUMBER_SIZE = 340;
+ const COMPACT_NUMBER_SIZE = 148;
+ 
+ const AR_FONT = "'IBM Plex Sans Arabic', 'Tajawal', 'Segoe UI', Tahoma, system-ui, sans-serif";
+ const EN_FONT = "'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif";
+ 
++function normalizePatientNumber(raw: string | undefined): string {
++  const trimmed = (raw ?? "").trim();
++  if (!trimmed || trimmed === "0" || trimmed === "--") return "";
++  return trimmed;
++}
++
++// Brightness 0 to 15 for red, green and blue.
++const LED: Record<VisitPhase, [number, number, number]> = {
++  free: [0, 0, 15],
++  called: [0, 15, 0],
++  inside: [15, 0, 0],
++  overtime: [15, 7, 0],
++};
++
++function syncLedHardware(state: RoomLedState): boolean {
++  const bridge = (window as unknown as { CareSignLed?: CareSignLedBridge }).CareSignLed;
++  if (!bridge) return false;
++
++  try {
++    if (state === "off") {
++      bridge.off?.();
++    } else if (state === "overtime" && typeof bridge.blink === "function") {
++      bridge.blink(...LED.overtime, 4); // the light stays on after blinking
++    } else {
++      bridge.setColor?.(...LED[state]);
++    }
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++function formatSessionClock(remainingMs: number): { label: string; isOvertime: boolean } {
++  if (remainingMs >= 0) {
++    const totalSec = Math.ceil(remainingMs / 1000);
++    const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
++    const ss = String(totalSec % 60).padStart(2, "0");
++    return {
++      label: `${CLINIC.inSessionAr} · ${mm}:${ss}`,
++      isOvertime: false,
++    };
++  }
++  const overSec = Math.floor(Math.abs(remainingMs) / 1000);
++  const mm = String(Math.floor(overSec / 60)).padStart(2, "0");
++  const ss = String(overSec % 60).padStart(2, "0");
++  return {
++    label: `${CLINIC.overtimeAr} +${mm}:${ss}`,
++    isOvertime: true,
++  };
++}
++
+ function useScale(): number {
+   const calc = () => {
+     const w = window.visualViewport?.width || window.innerWidth;
+@@ -111,8 +162,13 @@ function useScale(): number {
+   return scale;
+ }
+ 
+-/** English line shown under / next to an Arabic one (always left-to-right text). */
+-function En({ children, size, weight = 500, color = c.muted2, align = "right" }: {
++function En({
++  children,
++  size,
++  weight = 500,
++  color = c.muted2,
++  align = "right",
++}: {
+   children: React.ReactNode;
+   size: number;
+   weight?: number;
+@@ -120,7 +176,18 @@ function En({ children, size, weight = 500, color = c.muted2, align = "right" }:
+   align?: "left" | "right" | "center";
+ }) {
+   return (
+-    <div dir="ltr" style={{ fontFamily: EN_FONT, fontSize: size, fontWeight: weight, color, textAlign: align, lineHeight: 1.3, letterSpacing: "0.01em" }}>
++    <div
++      dir="ltr"
++      style={{
++        fontFamily: EN_FONT,
++        fontSize: size,
++        fontWeight: weight,
++        color,
++        textAlign: align,
++        lineHeight: 1.3,
++        letterSpacing: "0.01em",
++      }}
++    >
+       {children}
+     </div>
+   );
+@@ -130,13 +197,19 @@ interface PatientNumberProps {
+   value: string;
+   onChange: (v: string) => void;
+   p: (n: number) => number;
+-  fit: number; // 1 = full size; shrinks only if the doctor text is very long
++  fit: number;
+   baseSize?: number;
+   blinking?: boolean;
+   brandNumberColor?: string;
+ }
+ 
+-function PatientNumber({ value, onChange, p, fit, baseSize = NUMBER_SIZE, blinking = false,
++function PatientNumber({
++  value,
++  onChange,
++  p,
++  fit,
++  baseSize = NUMBER_SIZE,
++  blinking = false,
+   brandNumberColor = c.number,
+ }: PatientNumberProps) {
+   const [editing, setEditing] = useState(false);
+@@ -154,7 +227,7 @@ function PatientNumber({ value, onChange, p, fit, baseSize = NUMBER_SIZE, blinki
+ 
+   const commit = () => {
+     setEditing(false);
+-    onChange(draft.trim());
++    onChange(normalizePatientNumber(draft));
+   };
+ 
+   const common: React.CSSProperties = {
+@@ -170,16 +243,31 @@ function PatientNumber({ value, onChange, p, fit, baseSize = NUMBER_SIZE, blinki
+     return (
+       <input
+         ref={inputRef}
++        type="text"
+         value={draft}
+-        inputMode="numeric"
+-        placeholder="--"
++        inputMode="text"
++        autoCapitalize="characters"
++        autoCorrect="off"
++        spellCheck={false}
++        placeholder="0 = فارغ"
+         onChange={(e) => setDraft(e.target.value)}
+         onBlur={commit}
+         onKeyDown={(e) => {
+           if (e.key === "Enter") commit();
+-          if (e.key === "Escape") { setDraft(value); setEditing(false); }
++          if (e.key === "Escape") {
++            setDraft(value);
++            setEditing(false);
++          }
++        }}
++        style={{
++          ...common,
++          width: p(baseSize === NUMBER_SIZE ? 640 : 300),
++          textAlign: "center",
++          border: "none",
++          outline: `${p(4)}px solid ${c.number}`,
++          background: "transparent",
++          padding: 0,
+         }}
+-        style={{ ...common, width: p(baseSize === NUMBER_SIZE ? 640 : 300), textAlign: "center", border: "none", outline: `${p(4)}px solid ${c.number}`, background: "transparent", padding: 0 }}
+       />
+     );
+   }
+@@ -194,7 +282,7 @@ function PatientNumber({ value, onChange, p, fit, baseSize = NUMBER_SIZE, blinki
+         if (now - lastTap.current < 300) setEditing(true);
+         lastTap.current = now;
+       }}
+-      title="Double click or double tap to edit"
++      title="Double click or double tap to edit (0 = no patient)"
+     >
+       {value || "--"}
+     </div>
+@@ -202,41 +290,51 @@ function PatientNumber({ value, onChange, p, fit, baseSize = NUMBER_SIZE, blinki
+ }
+ 
+ interface ClinicScreenProps {
+-  /** Doctor currently in the clinic. null = no doctor (shows a message instead). */
+   doctor: Doctor | null;
+-  /** false = the queue is stuck / not responding: the number is replaced by a message. */
+   queueOk?: boolean;
+-  /** Optional external patient number. */
+   patientNo?: string;
+-  /** Active hospital theme (defaults to Dallah; supports Burjeel & Fakeeh Riyadh). */
+   hospital?: HospitalId;
+-  /** Tapping the logo opens the settings panel. */
+   onLogoClick?: () => void;
+ }
+ 
+ type DisplayMode = "no-patient" | "calling" | "compact";
+ 
+-export default function ClinicScreen({ doctor, queueOk = true, patientNo: externalPatientNo, hospital = "dallah", onLogoClick }: ClinicScreenProps) {
++export default function ClinicScreen({
++  doctor,
++  queueOk = true,
++  patientNo: externalPatientNo,
++  hospital = "dallah",
++  onLogoClick,
++}: ClinicScreenProps) {
+   const activeTheme = HOSPITAL_THEMES[hospital] ?? HOSPITAL_THEMES.dallah;
+   const brandNumberColor = activeTheme.primary;
+   const brandAccentColor = activeTheme.accent;
+-  const [internalPatientNo, setInternalPatientNo] = useState(externalPatientNo ?? CLINIC.patientNo);
++
++  const [internalPatientNo, setInternalPatientNo] = useState(
++    normalizePatientNumber(externalPatientNo ?? CLINIC.patientNo)
++  );
++  const lastExternalRef = useRef<string | undefined>(externalPatientNo);
+ 
+   useEffect(() => {
+-    if (externalPatientNo !== undefined) {
+-      setInternalPatientNo(externalPatientNo);
++    if (externalPatientNo !== undefined && externalPatientNo !== lastExternalRef.current) {
++      lastExternalRef.current = externalPatientNo;
++      setInternalPatientNo(normalizePatientNumber(externalPatientNo));
+     }
+   }, [externalPatientNo]);
+ 
+-  const patientNo = internalPatientNo.trim();
+-  const hasPatient = queueOk && patientNo !== "" && patientNo !== "--";
++  const patientNo = normalizePatientNumber(internalPatientNo);
++  const hasPatient = patientNo !== "";
+ 
+   const [mode, setMode] = useState<DisplayMode>(hasPatient ? "calling" : "no-patient");
+   const [isBlinking, setIsBlinking] = useState(false);
++  // Set when the patient enters. Until then, a patient with a number has only been called.
++  const [sessionEndMs, setSessionEndMs] = useState<number | null>(null);
++  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+ 
+   const prevPatientRef = useRef<string>(patientNo);
+   const holdTimerRef = useRef<number | null>(null);
+   const blinkTimerRef = useRef<number | null>(null);
++  const lastLedKeyRef = useRef<string>("");
+ 
+   const clearTimers = () => {
+     if (holdTimerRef.current !== null) {
+@@ -262,14 +360,16 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+     if (!hasPatient) {
+       clearTimers();
+       setIsBlinking(false);
++      setSessionEndMs(null);
+       setMode("no-patient");
+-      prevPatientRef.current = patientNo;
++      prevPatientRef.current = "";
+       return;
+     }
+ 
+     if (patientNo !== prevPatientRef.current) {
+       prevPatientRef.current = patientNo;
+       clearTimers();
++      setSessionEndMs(null);
+       setMode("calling");
+       setIsBlinking(true);
+ 
+@@ -293,6 +393,71 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+     return () => clearTimers();
+   }, []);
+ 
++  useEffect(() => {
++    if (!hasPatient || !sessionEndMs) return;
++    setNowMs(Date.now());
++    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
++    return () => window.clearInterval(id);
++  }, [hasPatient, sessionEndMs]);
++
++  const remainingMs = hasPatient && sessionEndMs ? sessionEndMs - nowMs : 0;
++  const sessionClock = formatSessionClock(remainingMs);
++  const phase: VisitPhase = !hasPatient
++    ? "free"
++    : sessionEndMs === null
++      ? "called"
++      : sessionClock.isOvertime
++        ? "overtime"
++        : "inside";
++  const nextLedState: RoomLedState = doctor ? phase : "off";
++
++  const lastTicketRef = useRef<string>(CLINIC.lastPatientNo);
++  if (hasPatient) lastTicketRef.current = patientNo;
++  const nextPatientNo = nextTicket(lastTicketRef.current);
++  const callNext = () => {
++    setSessionEndMs(null);
++    setInternalPatientNo(nextPatientNo);
++  };
++
++  // Actions that don't fit the current step are ignored, for example a double press.
++  useEffect(() =>
++    onDoctorAction((action) => {
++      if (!doctor) return;
++      if (action === "call" && (phase === "free" || phase === "called")) {
++        callNext();
++      } else if (action === "enter" && phase === "called") {
++        setNowMs(Date.now());
++        setSessionEndMs(Date.now() + SESSION_DURATION_MS);
++      } else if (action === "finish" && (phase === "inside" || phase === "overtime")) {
++        setInternalPatientNo("");
++      }
++    })
++  );
++
++  const hasDoctor = doctor !== null;
++  useEffect(() => {
++    reportSignState(hasDoctor ? { screen: "clinic", phase, number: patientNo, next: nextPatientNo } : { screen: "no-doctor" });
++  }, [hasDoctor, phase, patientNo, nextPatientNo]);
++
++  useEffect(() => {
++    const syncKey = `${nextLedState}:${patientNo}`;
++    if (lastLedKeyRef.current === syncKey) return;
++
++    const ok = syncLedHardware(nextLedState);
++    if (ok) {
++      lastLedKeyRef.current = syncKey;
++      return;
++    }
++
++    const retryId = window.setTimeout(() => {
++      if (syncLedHardware(nextLedState)) {
++        lastLedKeyRef.current = syncKey;
++      }
++    }, 400);
++
++    return () => window.clearTimeout(retryId);
++  }, [nextLedState, patientNo]);
++
+   const scale = useScale();
+   const p = (n: number) => Math.round(n * scale);
+ 
+@@ -389,7 +554,6 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+     />
+   );
+ 
+-  // Clinic name: ONE bilingual element — Arabic on top, English directly underneath
+   const clinicTitle = (
+     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: p(2) }}>
+       <div style={{ fontSize: p(72), fontWeight: 600, lineHeight: 1.25 }}>{CLINIC.clinicName}</div>
+@@ -397,17 +561,39 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+     </div>
+   );
+ 
+-  // ---- No doctor in the clinic -------------------------------------------
+   if (!doctor) {
+     return (
+       <div dir="rtl" style={{ ...root, flexDirection: "column" }}>
+         {styles}
+         {background}
+-        <div style={{ position: "relative", height: p(228), display: "flex", alignItems: "flex-start", justifyContent: "space-between", padding: `${p(64)}px ${p(96)}px 0`, boxSizing: "border-box", background: "transparent" }}>
++        <div
++          style={{
++            position: "relative",
++            height: p(228),
++            display: "flex",
++            alignItems: "flex-start",
++            justifyContent: "space-between",
++            padding: `${p(64)}px ${p(96)}px 0`,
++            boxSizing: "border-box",
++            background: "transparent",
++          }}
++        >
+           {logo("0")}
+           {clinicTitle}
+         </div>
+-        <div style={{ position: "relative", flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: p(16), padding: `0 ${p(96)}px ${p(96)}px`, textAlign: "center" }}>
++        <div
++          style={{
++            position: "relative",
++            flex: 1,
++            display: "flex",
++            flexDirection: "column",
++            alignItems: "center",
++            justifyContent: "center",
++            gap: p(16),
++            padding: `0 ${p(96)}px ${p(96)}px`,
++            textAlign: "center",
++          }}
++        >
+           <div style={{ fontSize: p(100), fontWeight: 600, lineHeight: 1.3 }}>{CLINIC.noDoctor}</div>
+           <En size={p(50)} align="center">{CLINIC.noDoctorEn}</En>
+         </div>
+@@ -415,19 +601,12 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+     );
+   }
+ 
+-  // ---- Doctor in the clinic ----------------------------------------------
+-  // In dir="rtl":
+-  // - Top-right: Dallah logo
+-  // - Top-left: Clinic name ("عيادة 3 / Clinic 3") -> in RTL flex/row, left side is the end of the row (or left: p(96))
+-  // - Right side of stage: Doctor photo standing on the bottom bar
+-  // - Left/center of stage: Patient number (centered in the left/center open space when calling; small on far left after 2 min)
+-
+   return (
+     <div dir="rtl" style={{ ...root, flexDirection: "column" }}>
+       {styles}
+       {background}
++      <StatusLabel phase={phase} p={p} />
+ 
+-      {/* Top bar: fixed height, transparent (blends with background, no card/border) */}
+       <div
+         dir="rtl"
+         style={{
+@@ -447,18 +626,11 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+           zIndex: 3,
+         }}
+       >
+-        <div style={{ pointerEvents: "auto", flexShrink: 0 }}>
+-          {logo("0")}
+-        </div>
+-        <div style={{ pointerEvents: "auto", flexShrink: 0 }}>
+-          {clinicTitle}
+-        </div>
++        <div style={{ pointerEvents: "auto", flexShrink: 0 }}>{logo("0")}</div>
++        <div style={{ pointerEvents: "auto", flexShrink: 0 }}>{clinicTitle}</div>
+       </div>
+ 
+-      {/* Top area */}
+       <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex" }}>
+-
+-        {/* Doctor photo: right side when calling, centered when compact or no-patient */}
+         <img
+           key={`photo-${doctor.id}`}
+           className="clinic-anim doctor-switch-anim"
+@@ -468,7 +640,6 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+             position: "absolute",
+             bottom: 0,
+             right: isCalling ? p(120) : p(320),
+-            transform: isCalling ? "translateX(0)" : "translateX(0)",
+             width: p(isCalling ? 610 : 690),
+             height: p(isCalling ? 640 : 710),
+             objectPosition: "center top",
+@@ -479,7 +650,6 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+           }}
+         />
+ 
+-        {/* Patient area */}
+         <div
+           ref={colRef}
+           style={{
+@@ -498,8 +668,8 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+               left: isCalling ? "50%" : "36%",
+               top: isCalling ? "56%" : "52%",
+               transform: "translate(-50%, -50%)",
+-              width: p(isCalling ? 760 : 420),
+-              height: p(isCalling ? 480 : 250),
++              width: p(isCalling ? 780 : 450),
++              height: p(isCalling ? 520 : 280),
+               boxSizing: "border-box",
+               background: "transparent",
+               border: "none",
+@@ -512,62 +682,49 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+               textAlign: "center",
+             }}
+           >
+-            {!queueOk ? (
+-              <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: p(10) }}>
+-                <div style={{ fontSize: p(isCalling ? 68 : 42), fontWeight: 600, lineHeight: 1.25 }}>{CLINIC.queueDown}</div>
+-                <En size={p(isCalling ? 36 : 22)} align="center">{CLINIC.queueDownEn}</En>
+-              </div>
+-            ) : !hasPatient ? (
++            {!hasPatient ? (
+               <div
+-                onDoubleClick={() => setInternalPatientNo("28")}
+-                title="Double click to call a patient"
++                onDoubleClick={callNext}
++                title="Double click to call the next patient"
+                 style={{
+                   display: "flex",
+                   flexDirection: "column",
+                   alignItems: "center",
+                   justifyContent: "center",
+                   textAlign: "center",
+-                  gap: p(6),
+-                  padding: `${p(16)}px ${p(44)}px`,
+-                  borderRadius: p(18),
+-                  background: "rgba(255,255,255,0.9)",
++                  gap: p(8),
++                  padding: `${p(22)}px ${p(44)}px`,
++                  borderRadius: p(22),
++                  background: "rgba(255,255,255,0.92)",
+                   border: "1px solid #E5E9EA",
+                   boxShadow: `0 ${p(6)}px ${p(22)}px rgba(74,78,79,0.06)`,
+                   cursor: "pointer",
+                 }}
+               >
+-                <div style={{ fontSize: p(42), fontWeight: 600, color: brandAccentColor, lineHeight: 1.2, textAlign: "center" }}>{CLINIC.noPatient}</div>
+-                <En size={p(26)} weight={500} color={c.muted} align="center">{CLINIC.noPatientEn}</En>
+-                <div
+-                  style={{
+-                    fontSize: p(64),
+-                    fontWeight: 700,
+-                    lineHeight: 1.0,
+-                    color: brandNumberColor,
+-                    fontFamily: EN_FONT,
+-                    marginTop: p(2),
+-                  }}
+-                >
+-                  --
++                <div style={{ fontSize: p(46), fontWeight: 700, color: brandAccentColor, lineHeight: 1.2 }}>
++                  {CLINIC.noPatient}
+                 </div>
++                <En size={p(26)} weight={500} color={c.muted} align="center">
++                  {CLINIC.noPatientEn}
++                </En>
+               </div>
+             ) : (
+               <>
+                 <div
+                   className="clinic-anim"
+                   style={{
+-                    fontSize: p(isCalling ? 58 : 34),
++                    fontSize: p(isCalling ? 54 : 32),
+                     fontWeight: 500,
+                     color: c.muted,
+-                    lineHeight: 1.3,
++                    lineHeight: 1.25,
+                   }}
+                 >
+                   {CLINIC.patientLabel}
+                 </div>
+-                <En size={p(isCalling ? 34 : 22)} align="center">
++                <En size={p(isCalling ? 30 : 20)} align="center">
+                   {CLINIC.patientLabelEn}
+                 </En>
+-                <div style={{ height: p(12) }} />
++                <div style={{ height: p(10) }} />
+                 <PatientNumber
+                   value={patientNo}
+                   onChange={setInternalPatientNo}
+@@ -577,13 +734,29 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
+                   blinking={isBlinking}
+                   brandNumberColor={brandNumberColor}
+                 />
++                {sessionEndMs !== null && (
++                  <>
++                    <div
++                      style={{
++                        marginTop: p(12),
++                        padding: `${p(6)}px ${p(20)}px`,
++                        borderRadius: 999,
++                        background: sessionClock.isOvertime ? "rgba(185,28,28,0.12)" : "rgba(0,0,0,0.05)",
++                        color: sessionClock.isOvertime ? c.overtime : brandAccentColor,
++                        fontSize: p(isCalling ? 28 : 22),
++                        fontWeight: 700,
++                      }}
++                    >
++                      {sessionClock.label}
++                    </div>
++                  </>
++                )}
+               </>
+             )}
+           </div>
+         </div>
+       </div>
+ 
+-      {/* Bottom bar (light): fixed-size doctor info container so name/specialty length never shifts layout */}
+       <div
+         dir="rtl"
+         className="clinic-anim"
+diff --git a/src/StatusLabel.tsx b/src/StatusLabel.tsx
+new file mode 100644
+index 0000000..0412689
+--- /dev/null
++++ b/src/StatusLabel.tsx
+@@ -0,0 +1,116 @@
++import { useState } from "react";
++import qrcode from "qrcode-generator";
++
++import { doctorPageUrl, runDoctorAction, servesDoctorPage, type DoctorAction, type VisitPhase } from "./lib/doctorPage";
++
++// The label repeats in words what the light says, so nobody has to rely on colour alone.
++const LABELS: Record<VisitPhase, { color: string; ar: string; en: string }> = {
++  free: { color: "#1565C0", ar: "الطبيب متاح، يرجى انتظار رقمك", en: "Doctor available. Please wait for your number" },
++  called: { color: "#1E7E34", ar: "تفضل بالدخول", en: "Please enter" },
++  inside: { color: "#C62828", ar: "المريض مع الطبيب", en: "In consultation" },
++  overtime: { color: "#B45309", ar: "تجاوز الوقت المحدد", en: "Over 10 minutes" },
++};
++
++const FONT = "'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif";
++
++const ACTIONS: { action: DoctorAction; color: string; text: string; phases: VisitPhase[] }[] = [
++  { action: "call", color: "#1E7E34", text: "Call next patient", phases: ["free", "called"] },
++  { action: "enter", color: "#C62828", text: "Patient entered", phases: ["called"] },
++  { action: "finish", color: "#1565C0", text: "Finish visit", phases: ["inside", "overtime"] },
++];
++
++function qrImage(url: string): string {
++  const qr = qrcode(0, "M");
++  qr.addData(url);
++  qr.make();
++  return qr.createDataURL(6, 12);
++}
++
++/**
++ * Tapping the label shows how to open the doctor's page. In a plain browser nothing serves that page,
++ * so the doctor's buttons appear here instead.
++ */
++export default function StatusLabel({ phase, p }: { phase: VisitPhase; p: (n: number) => number }) {
++  const [url, setUrl] = useState<string | null>(null);
++  const label = LABELS[phase];
++  const close = () => setUrl(null);
++
++  return (
++    <>
++      <div
++        id="case-label"
++        role="button"
++        onClick={() => setUrl(doctorPageUrl())}
++        style={{
++          position: "fixed", top: p(52), left: "50%", transform: "translateX(-50%)", zIndex: 50,
++          padding: `${p(14)}px ${p(48)}px`, borderRadius: p(28), background: label.color, color: "#FFF",
++          textAlign: "center", whiteSpace: "nowrap", fontFamily: FONT, fontWeight: 600, lineHeight: 1.35,
++          cursor: "pointer", userSelect: "none", WebkitUserSelect: "none",
++        }}
++      >
++        <div dir="rtl" style={{ fontSize: p(44) }}>{label.ar}</div>
++        <div dir="ltr" style={{ fontSize: p(30) }}>{label.en}</div>
++      </div>
++
++      {url !== null && (
++        <div
++          id="doctor-panel"
++          dir="ltr"
++          onClick={close}
++          style={{
++            position: "fixed", top: 0, right: 0, bottom: 0, left: 0, zIndex: 120, background: "rgba(0,0,0,0.55)",
++            display: "flex", alignItems: "center", justifyContent: "center", fontFamily: FONT,
++          }}
++        >
++          <div
++            onClick={(e) => e.stopPropagation()}
++            style={{
++              background: "#FFF", color: "#1A1A1A", borderRadius: 20, padding: "24px 32px", textAlign: "center",
++              maxWidth: "88%", maxHeight: "94%", overflow: "auto", boxSizing: "border-box",
++            }}
++          >
++            <div style={{ fontSize: 24, fontWeight: 700 }}>Doctor's page</div>
++            {!servesDoctorPage() ? (
++              ACTIONS.map(({ action, color, text, phases }) => {
++                const enabled = phases.includes(phase);
++                return (
++                  <button
++                    key={action}
++                    disabled={!enabled}
++                    onClick={() => { runDoctorAction(action); close(); }}
++                    style={{
++                      display: "block", width: 300, margin: "14px auto 0", padding: 16, border: 0, borderRadius: 14,
++                      fontSize: 19, fontWeight: 700, fontFamily: FONT, cursor: enabled ? "pointer" : "default",
++                      background: enabled ? color : "#D5DADC", color: enabled ? "#FFF" : "#636B6E",
++                    }}
++                  >
++                    {text}
++                  </button>
++                );
++              })
++            ) : url ? (
++              <>
++                <div style={{ fontSize: 16, margin: "6px 0 12px" }}>
++                  On a phone or laptop on the same Wi-Fi, scan this or type the address:
++                </div>
++                <img src={qrImage(url)} alt="QR code for the doctor's page" style={{ width: 220, height: 220, imageRendering: "pixelated" }} />
++                <div style={{ fontSize: 22, fontWeight: 700, marginTop: 8, wordBreak: "break-all" }}>{url}</div>
++              </>
++            ) : (
++              <div style={{ fontSize: 18, margin: "12px 0" }}>Connect this panel to Wi-Fi, then tap the label again.</div>
++            )}
++            <button
++              onClick={close}
++              style={{
++                marginTop: 16, fontSize: 18, fontWeight: 600, padding: "12px 32px", border: 0, borderRadius: 999,
++                background: "#1565C0", color: "#FFF", fontFamily: FONT,
++              }}
++            >
++              Close
++            </button>
++          </div>
++        </div>
++      )}
++    </>
++  );
++}
+diff --git a/src/lib/doctorPage.ts b/src/lib/doctorPage.ts
+new file mode 100644
+index 0000000..a65f686
+--- /dev/null
++++ b/src/lib/doctorPage.ts
+@@ -0,0 +1,62 @@
++// Links the clinic screen to the doctor's page, which the Android app serves on the local network.
++// In a plain browser there is no app, so these calls do nothing.
++
++export type VisitPhase = "free" | "called" | "inside" | "overtime";
++export type DoctorAction = "call" | "enter" | "finish";
++
++export type SignState =
++  | { screen: "room" | "no-doctor" }
++  | { screen: "clinic"; phase: VisitPhase; number: string; next: string };
++
++interface AppBridge {
++  state?: (json: string) => void;
++  remoteUrl?: () => string;
++}
++
++function bridge(): AppBridge | undefined {
++  return (window as unknown as { CareSignLed?: AppBridge }).CareSignLed;
++}
++
++export function reportSignState(state: SignState): void {
++  try {
++    bridge()?.state?.(JSON.stringify(state));
++  } catch (e) {
++    console.warn("[caresign] state not reported", e);
++  }
++}
++
++/** True inside the Android app, which serves the doctor's page to other devices. */
++export function servesDoctorPage(): boolean {
++  return typeof bridge()?.remoteUrl === "function";
++}
++
++/** The address of the doctor's page, or "" when the panel has no network. */
++export function doctorPageUrl(): string {
++  try {
++    return bridge()?.remoteUrl?.() ?? "";
++  } catch {
++    return "";
++  }
++}
++
++interface ActionWindow {
++  clinicAction?: (action: DoctorAction) => void;
++}
++
++export function runDoctorAction(action: DoctorAction): void {
++  (window as unknown as ActionWindow).clinicAction?.(action);
++}
++
++/** The Android app calls window.clinicAction when the doctor presses a button. */
++export function onDoctorAction(handler: (action: DoctorAction) => void): () => void {
++  const w = window as unknown as ActionWindow;
++  w.clinicAction = handler;
++  return () => {
++    if (w.clinicAction === handler) delete w.clinicAction;
++  };
++}
++
++/** "27" -> "28", "A09" -> "A10". A ticket without a number at its end stays as it is. */
++export function nextTicket(ticket: string): string {
++  return ticket.replace(/\d+$/, (n) => String(Number(n) + 1).padStart(n.length, "0"));
++}
