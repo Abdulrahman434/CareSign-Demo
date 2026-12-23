@@ -810,3 +810,4 @@ export default function ClinicScreen({ doctor, queueOk = true, patientNo: extern
 }
 
 
+
