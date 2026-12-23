@@ -20,7 +20,7 @@ export const CLINIC = {
   noDoctorEn: "No doctor in the clinic at the moment",
   queueDown: "الطابور غير متاح مؤقتاً",
   queueDownEn: "Queue temporarily unavailable",
-  inSessionAr: "جاري الكشف",
+  inSessionAr: "الغرفة متاحة جاهزة للدخول",
   overtimeAr: "تجاوز الوقت المحدد",
   overtimeEn: "10-minute session limit reached — awaiting checkout",
 };
@@ -125,7 +125,7 @@ function formatSessionClock(remainingMs: number): { label: string; isOvertime: b
     const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
     const ss = String(totalSec % 60).padStart(2, "0");
     return {
-      label: `${CLINIC.inSessionAr} · ${mm}:${ss}`,
+      label: `${hasPatient ? "الغرفة متاحة جاهزة للدخول" : "الغرفة متاحة جاهزة للدخول"} · ${mm}:${ss}`,
       isOvertime: false,
     };
   }
@@ -715,7 +715,7 @@ export default function ClinicScreen({
                     fontWeight: 700,
                   }}
                 >
-                  {CLINIC.inSessionAr}
+                  {hasPatient ? "الغرفة متاحة جاهزة للدخول" : "الغرفة متاحة جاهزة للدخول"}
                 </div>
 
               </>
