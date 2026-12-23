@@ -121,9 +121,6 @@ function syncLedHardware(state: RoomLedState, triggerOvertimeBlink = false): boo
 
 function formatSessionClock(remainingMs: number): { label: string; isOvertime: boolean } {
   if (remainingMs >= 0) {
-    const totalSec = Math.ceil(remainingMs / 1000);
-    const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
-    const ss = String(totalSec % 60).padStart(2, "0");
     return {
       label: `الغرفة متاحة جاهزة للدخول`,
       isOvertime: false,
