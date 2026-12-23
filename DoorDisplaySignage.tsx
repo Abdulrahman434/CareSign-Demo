@@ -816,7 +816,7 @@ export default function App() {
   const [sessionEndMs, setSessionEndMs] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  const [hospital, setHospital] = useState<HospitalId>("burjeel");
+  const [hospital, setHospital] = useState<HospitalId>("fakeeh-riyadh");
   const [doctorId, setDoctorId] = useState<string>(DOCTORS[0].id);
   const selectedDoctor = DOCTORS.find((d) => d.id === doctorId) ?? null;
   const [queueOk, setQueueOk] = useState(true);
