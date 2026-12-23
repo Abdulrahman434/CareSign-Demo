@@ -4,21 +4,10 @@ import burjeelLogo from "./burjeel_logo.png";
 import { FALLBACK, useCareSignDevice } from "@/lib/caresign";
 import ClinicScreen, { type HospitalId } from "@/ClinicScreen";
 import { DOCTORS, NO_DOCTOR, doctorPhoto } from "@/lib/doctors";
-
-/**
- * CareInn — Door Display Signage (first draft)
- * --------------------------------------------------------------------------
- * Concept mirror of demo.careinn.com, intended for the CT repo.
- * Authored at a FIXED 1920x1080 (landscape, Full HD) — the target kiosk size.
- *
- * Three cases (per the brief):
- *   1. No info     -> status "Available", no physician, no patient
- *   2. With doctor  -> Option 1 layout (Room + Physician + small gender)
- *   3. With patient -> Option 2 layout (Room + large gender panel)
- * --------------------------------------------------------------------------
- */
+import { reportSignState } from "@/lib/doctorPage";
 
 const CANVAS = { w: 1920, h: 1080 };
+const SESSION_DURATION_SEC = 600; // 10 دقائق لكل مريض
 
 const t = {
   primary: "#871C55",
@@ -27,6 +16,7 @@ const t = {
   muted: "#9A9AA0",
   surface: "#FFFFFF",
   occupied: "#E0533D",
+  overtime: "#B91C1C",
   available: "#34A853",
   radiusMd: 26,
   gutter: 28,
@@ -39,6 +29,7 @@ const GENDER = {
 
 const L = {
   occupied: "Occupied",
+  overtime: "Overtime",
   available: "Available",
   roomInfo: "ROOM INFO",
   attendingPhysician: "ATTENDING PHYSICIAN",
@@ -49,7 +40,92 @@ const L = {
   male: "MALE",
   female: "FEMALE",
   readyForAdmission: "Ready for admission",
+  inSessionLabel: "In Session",
+  overtimeNotice: "10-minute session limit reached — awaiting checkout",
 };
+
+export type LedSignState = "Working" | "Stuck";
+export type RoomPhase = "VACANT" | "IN_SESSION" | "OVERTIME";
+
+interface CareSignLedBridge {
+  setState?: (state: LedSignState) => void;
+  working?: () => void;
+  stuck?: () => void;
+  occupied?: () => void;
+  available?: () => void;
+  blink?: (r: number, g: number, b: number, times: number) => void;
+  setColor?: (r: number, g: number, b: number) => void;
+  off?: () => void;
+}
+
+function getCareSignLedBridge(): CareSignLedBridge | undefined {
+  return (window as unknown as { CareSignLed?: CareSignLedBridge }).CareSignLed;
+}
+
+function sendLedQueueState(state: LedSignState): void {
+  try {
+    const bridge = getCareSignLedBridge();
+    if (!bridge) return;
+    if (typeof bridge.setState === "function") {
+      bridge.setState(state);
+      return;
+    }
+    if (state === "Working" && typeof bridge.working === "function") {
+      bridge.working();
+    } else if (state === "Stuck" && typeof bridge.stuck === "function") {
+      bridge.stuck();
+    }
+  } catch {
+    // تجاهل بأمان خارج غلاف WebView
+  }
+}
+
+function sendLedRoomPhase(phase: RoomPhase): void {
+  try {
+    const bridge = getCareSignLedBridge();
+    if (!bridge) return;
+    if (phase === "VACANT") {
+      bridge.available?.();
+    } else if (phase === "IN_SESSION") {
+      bridge.occupied?.();
+    } else if (phase === "OVERTIME") {
+      if (typeof bridge.blink === "function") {
+        bridge.blink(255, 0, 0, 3);
+      } else {
+        bridge.occupied?.();
+      }
+    }
+  } catch {
+    // تجاهل بأمان خارج غلاف WebView
+  }
+}
+
+function normalizeRoomLabel(value: string | null | undefined): string {
+  const trimmed = (value ?? "").trim();
+  if (!trimmed || trimmed === "0") return "ROOM";
+  return trimmed;
+}
+
+function formatTimerText(remainingSec: number): { text: string; isOvertime: boolean } {
+  if (remainingSec >= 0) {
+    const mins = Math.ceil(remainingSec / 60);
+    const secs = remainingSec % 60;
+    const mm = String(Math.floor(remainingSec / 60)).padStart(2, "0");
+    const ss = String(secs).padStart(2, "0");
+    return {
+      text: `${L.inSessionLabel} · ${mm}:${ss} (${mins}m left)`,
+      isOvertime: false,
+    };
+  }
+  const overSec = Math.abs(remainingSec);
+  const overMins = Math.max(1, Math.ceil(overSec / 60));
+  const mm = String(Math.floor(overSec / 60)).padStart(2, "0");
+  const ss = String(overSec % 60).padStart(2, "0");
+  return {
+    text: `${L.overtime} +${mm}:${ss} (+${overMins}m)`,
+    isOvertime: true,
+  };
+}
 
 interface FigureIconProps {
   color: string;
@@ -152,9 +228,10 @@ function DoctorCard({ active, accent, accentSoft, onClick, name, subtitle, photo
 
 interface StatusPillProps {
   occupied: boolean;
+  isOvertime: boolean;
 }
 
-function StatusPill({ occupied }: StatusPillProps) {
+function StatusPill({ occupied, isOvertime }: StatusPillProps) {
   const timerRef = useRef<any>(null);
 
   const startHold = () => {
@@ -171,6 +248,9 @@ function StatusPill({ occupied }: StatusPillProps) {
     }
   };
 
+  const dotColor = !occupied ? t.available : isOvertime ? t.overtime : t.occupied;
+  const label = !occupied ? L.available : isOvertime ? L.overtime : L.occupied;
+
   return (
     <span
       onMouseDown={startHold}
@@ -182,9 +262,9 @@ function StatusPill({ occupied }: StatusPillProps) {
         display: "inline-flex",
         alignItems: "center",
         background: t.surface,
-        color: t.ink,
+        color: isOvertime ? t.overtime : t.ink,
         fontSize: 30,
-        fontWeight: 600,
+        fontWeight: 700,
         padding: "14px 34px",
         borderRadius: 999,
         cursor: "pointer",
@@ -198,11 +278,11 @@ function StatusPill({ occupied }: StatusPillProps) {
           width: 16,
           height: 16,
           borderRadius: 999,
-          background: occupied ? t.occupied : t.available,
+          background: dotColor,
           marginRight: 14,
         }}
       />
-      {occupied ? L.occupied : L.available}
+      {label}
     </span>
   );
 }
@@ -250,17 +330,19 @@ interface RoomInfoPanelProps {
   onRoomChange?: (newRoom: string) => void;
   occupied: boolean;
   showStatus: boolean;
+  remainingSec: number;
 }
 
-function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, showStatus }: RoomInfoPanelProps) {
-  const [room, setRoom] = useState(initialRoom);
+function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, showStatus, remainingSec }: RoomInfoPanelProps) {
+  const [room, setRoom] = useState(normalizeRoomLabel(initialRoom));
   const [isEditing, setIsEditing] = useState(false);
-  const [editVal, setEditVal] = useState(initialRoom);
+  const [editVal, setEditVal] = useState(normalizeRoomLabel(initialRoom));
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setRoom(initialRoom);
-    setEditVal(initialRoom);
+    const normalized = normalizeRoomLabel(initialRoom);
+    setRoom(normalized);
+    setEditVal(normalized);
   }, [initialRoom]);
 
   useLayoutEffect(() => {
@@ -270,22 +352,24 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
     }
   }, [isEditing]);
 
+  const commitRoom = (val: string) => {
+    const normalized = normalizeRoomLabel(val);
+    setRoom(normalized);
+    setEditVal(normalized);
+    setIsEditing(false);
+    onRoomChange?.(normalized);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
-      setRoom(editVal);
-      setIsEditing(false);
-      onRoomChange?.(editVal);
+      commitRoom(editVal);
     } else if (e.key === "Escape") {
       setEditVal(room);
       setIsEditing(false);
     }
   };
 
-  const handleBlur = () => {
-    setRoom(editVal);
-    setIsEditing(false);
-    onRoomChange?.(editVal);
-  };
+  const timerInfo = formatTimerText(remainingSec);
 
   return (
     <Panel style={{ display: "flex", flexDirection: "column", height: "100%", boxSizing: "border-box" }}>
@@ -299,7 +383,7 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
             value={editVal}
             onChange={(e) => setEditVal(e.target.value)}
             onKeyDown={handleKeyDown}
-            onBlur={handleBlur}
+            onBlur={() => commitRoom(editVal)}
             style={{
               fontSize: 140,
               fontWeight: 800,
@@ -330,38 +414,43 @@ function RoomInfoPanel({ room: initialRoom, roomType, onRoomChange, occupied, sh
           </div>
         )}
         <div style={{ fontSize: 86, fontWeight: 700, color: t.ink, marginTop: 28, lineHeight: 1.05 }}>
-          {roomType}
+          {roomType || "Consultation Room"}
         </div>
       </div>
+
       {showStatus && occupied && (
         <div
           style={{
             width: "100%",
-            background: "rgba(135, 28, 85, 0.08)",
-            color: t.primary,
-            fontSize: 44,
+            background: timerInfo.isOvertime ? "rgba(185, 28, 28, 0.12)" : "rgba(135, 28, 85, 0.08)",
+            color: timerInfo.isOvertime ? t.overtime : t.primary,
+            fontSize: 38,
             fontWeight: 800,
-            padding: "24px 0",
+            padding: "22px 24px",
             borderRadius: 16,
             textAlign: "center",
-            letterSpacing: 2,
-            textTransform: "uppercase",
             display: "flex",
+            flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
+            gap: 6,
             boxSizing: "border-box",
           }}
         >
-          <span
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: 999,
-              background: t.primary,
-              marginRight: 16,
-            }}
-          />
-          {L.occupied}
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: 999,
+                background: timerInfo.isOvertime ? t.overtime : t.primary,
+              }}
+            />
+            <span>{timerInfo.text}</span>
+          </div>
+          {timerInfo.isOvertime && (
+            <span style={{ fontSize: 22, fontWeight: 600 }}>{L.overtimeNotice}</span>
+          )}
         </div>
       )}
     </Panel>
@@ -529,6 +618,8 @@ interface DoorDisplayProps {
   roomType?: string;
   onRoomChange?: (newRoom: string) => void;
   showStatus: boolean;
+  remainingSec: number;
+  isOvertime: boolean;
 }
 
 export function DoorDisplay({
@@ -542,6 +633,8 @@ export function DoorDisplay({
   roomType = FALLBACK.roomType,
   onRoomChange,
   showStatus,
+  remainingSec,
+  isOvertime,
 }: DoorDisplayProps) {
   const safeGender = occupied ? gender : null;
   const safePhysician = occupied ? physician : null;
@@ -588,7 +681,7 @@ export function DoorDisplay({
             }}
           />
         </div>
-        <StatusPill occupied={occupied} />
+        <StatusPill occupied={occupied} isOvertime={isOvertime} />
       </div>
 
       <div
@@ -601,7 +694,14 @@ export function DoorDisplay({
           paddingTop: 0,
         }}
       >
-        <RoomInfoPanel room={room} roomType={roomType} onRoomChange={onRoomChange} occupied={occupied} showStatus={showStatus} />
+        <RoomInfoPanel
+          room={room}
+          roomType={roomType}
+          onRoomChange={onRoomChange}
+          occupied={occupied}
+          showStatus={showStatus}
+          remainingSec={remainingSec}
+        />
 
         {!occupied ? (
           <AvailablePanel />
@@ -712,35 +812,87 @@ export default function App() {
   const [showStatus, setShowStatus] = useState(true);
   const [showControls, setShowControls] = useState(false);
 
-  // Burjeel = patient room board; Dallah & Fakeeh Riyadh = doctor clinic screen
-  const [hospital, setHospital] = useState<HospitalId>("burjeel");
+  // عدّاد الجلسة (10 دقائق = 600 ثانية؛ سالب = تجاوز الوقت)
+  const [sessionEndMs, setSessionEndMs] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const [hospital, setHospital] = useState<HospitalId>("fakeeh-riyadh");
   const [doctorId, setDoctorId] = useState<string>(DOCTORS[0].id);
   const selectedDoctor = DOCTORS.find((d) => d.id === doctorId) ?? null;
   const [queueOk, setQueueOk] = useState(true);
 
-  const [room, setRoom] = useState(FALLBACK.room);
+  const [room, setRoom] = useState(normalizeRoomLabel(FALLBACK.room));
   const [roomType, setRoomType] = useState(FALLBACK.roomType);
   const [physician, setPhysician] = useState<Physician | null>(FALLBACK.physician);
 
+  const lastSentRef = useRef<string>("");
+  const isClinicHospital = hospital === "dallah" || hospital === "fakeeh-riyadh";
+
+  const startSession = () => {
+    setOccupied(true);
+    setSessionEndMs(Date.now() + SESSION_DURATION_SEC * 1000);
+    setNowMs(Date.now());
+    setIsOverridden(true);
+  };
+
+  const endSession = () => {
+    setOccupied(false);
+    setSessionEndMs(null);
+    setIsOverridden(true);
+  };
+
+  const extendSession = (extraMinutes = 5) => {
+    const base = sessionEndMs && sessionEndMs > Date.now() ? sessionEndMs : Date.now();
+    setOccupied(true);
+    setSessionEndMs(base + extraMinutes * 60 * 1000);
+    setIsOverridden(true);
+  };
+
   useEffect(() => {
     if (isLive && !isOverridden && liveData) {
-      setRoom(liveData.room);
+      setRoom(normalizeRoomLabel(liveData.room));
       setRoomType(liveData.roomType);
       setOccupied(liveData.occupied);
+      if (liveData.occupied) {
+        setSessionEndMs((prev) => prev ?? Date.now() + SESSION_DURATION_SEC * 1000);
+      } else {
+        setSessionEndMs(null);
+      }
       if (liveData.gender) setGender(liveData.gender);
       setPhysician(liveData.physician);
     }
   }, [liveData, isLive, isOverridden]);
 
   useEffect(() => {
-    try {
-      // @ts-ignore
-      if (window.CareSignLed) {
-        // @ts-ignore
-        occupied ? window.CareSignLed.occupied() : window.CareSignLed.available();
-      }
-    } catch (_) {}
+    if (!occupied) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
   }, [occupied]);
+
+  const remainingSec = occupied && sessionEndMs ? Math.floor((sessionEndMs - nowMs) / 1000) : 0;
+  const isOvertime = occupied && sessionEndMs !== null && remainingSec < 0;
+  const roomPhase: RoomPhase = !occupied ? "VACANT" : isOvertime ? "OVERTIME" : "IN_SESSION";
+
+  useEffect(() => {
+    if (isClinicHospital) {
+      const state: LedSignState = queueOk ? "Working" : "Stuck";
+      const key = `queue:${state}`;
+      if (lastSentRef.current === key) return;
+      lastSentRef.current = key;
+      sendLedQueueState(state);
+    } else {
+      const key = `phase:${roomPhase}`;
+      if (lastSentRef.current === key) return;
+      lastSentRef.current = key;
+      sendLedRoomPhase(roomPhase);
+    }
+  }, [isClinicHospital, queueOk, roomPhase]);
+
+  // The clinic screen reports its own state to the doctor's page.
+  useEffect(() => {
+    if (!isClinicHospital) reportSignState({ screen: "room" });
+  }, [isClinicHospital]);
 
   const accent =
     hospital === "fakeeh-riyadh"
@@ -788,8 +940,6 @@ export default function App() {
       {children}
     </div>
   );
-
-  const isClinicHospital = hospital === "dallah" || hospital === "fakeeh-riyadh";
 
   return (
     <>
@@ -863,10 +1013,13 @@ export default function App() {
                     </div>
 
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      <Lbl>Occupancy</Lbl>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <Btn active={occupied} onClick={() => { setOccupied(true); setIsOverridden(true); }}>Occupied</Btn>
-                        <Btn active={!occupied} onClick={() => { setOccupied(false); setIsOverridden(true); }}>Available (no info)</Btn>
+                      <Lbl>Session (10m)</Lbl>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <Btn active={occupied && !isOvertime} onClick={startSession}>Start 10m</Btn>
+                        <Btn active={!occupied} onClick={endSession}>End / Available</Btn>
+                        {occupied && (
+                          <Btn active={isOvertime} onClick={() => extendSession(5)}>Extend +5m</Btn>
+                        )}
                       </div>
                     </div>
 
@@ -974,10 +1127,12 @@ export default function App() {
             room={room}
             roomType={roomType}
             onRoomChange={(newRoom) => {
-              setRoom(newRoom);
+              setRoom(normalizeRoomLabel(newRoom));
               setIsOverridden(true);
             }}
             showStatus={showStatus}
+            remainingSec={remainingSec}
+            isOvertime={isOvertime}
             onLogoClick={() => setShowControls((v) => !v)}
           />
         </SignageStage>
