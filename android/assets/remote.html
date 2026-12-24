@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doctor's page</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #F4F6F7; color: #1A1A1A; font: 18px/1.4 system-ui, sans-serif; display: flex; justify-content: center; }
+  main { width: 100%; max-width: 460px; padding: 20px; }
+  h1 { font-size: 22px; margin: 4px 0 16px; }
+  #status { border-radius: 18px; padding: 20px; text-align: center; color: #fff; background: #5A6264; margin-bottom: 20px; }
+  #number { font-size: 72px; font-weight: 700; line-height: 1.1; }
+  button { display: block; width: 100%; border: 0; border-radius: 16px; padding: 18px; margin: 0 0 14px; font: inherit; font-size: 21px; font-weight: 700; color: #fff; cursor: pointer; }
+  button span { display: block; font-size: 17px; font-weight: 500; }
+  #call { background: #1E7E34; } #enter { background: #C62828; } #finish { background: #1565C0; }
+  button:disabled { background: #D5DADC !important; color: #636B6E; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clinic 3 · Doctor's page</h1>
+  <div id="status" role="status"><div id="number">--</div><div id="words">Connecting to the sign…</div></div>
+  <button id="call" disabled><b id="call-words">Call next patient</b><span dir="rtl">نداء المريض التالي</span></button>
+  <button id="enter" disabled>Patient entered<span dir="rtl">دخل المريض</span></button>
+  <button id="finish" disabled>Finish visit<span dir="rtl">إنهاء الزيارة</span></button>
+</main>
+<script>
+  var base = location.pathname.replace(/\/$/, '');
+  var LOOK = {
+    free: ['#1565C0', 'You are available. The sign is blue.'],
+    called: ['#1E7E34', 'Patient called. The sign is green.'],
+    inside: ['#C62828', 'Patient is with you. The sign is red.'],
+    overtime: ['#B45309', 'Over 10 minutes. The sign is orange.']
+  };
+  var OTHER = {
+    room: 'The sign is on the room screen. On the sign, tap the logo and choose Dallah or Fakeeh Riyadh.',
+    'no-doctor': 'The sign shows no doctor. On the sign, tap the logo and choose a doctor.'
+  };
+  function el(id) { return document.getElementById(id); }
+  function show(s) {
+    var ok = s && s.screen === 'clinic';
+    el('status').style.background = ok ? LOOK[s.phase][0] : '#5A6264';
+    el('words').textContent = ok ? LOOK[s.phase][1] : (s && OTHER[s.screen]) || 'Can\'t reach the sign. Check that this device is on the same Wi-Fi.';
+    el('number').textContent = ok && s.number ? s.number : '--';
+    el('call-words').textContent = ok ? 'Call next patient (' + s.next + ')' : 'Call next patient';
+    el('call').disabled = !ok || (s.phase !== 'free' && s.phase !== 'called');
+    el('enter').disabled = !ok || s.phase !== 'called';
+    el('finish').disabled = !ok || (s.phase !== 'inside' && s.phase !== 'overtime');
+  }
+  function request(method, path, done) {
+    var x = new XMLHttpRequest();
+    x.open(method, base + path);
+    x.timeout = 4000;
+    x.onload = function () { done(x.status === 200 ? x.responseText : null); };
+    x.onerror = x.ontimeout = function () { done(null); };
+    x.send();
+  }
+  function refresh(next) {
+    request('GET', '/state', function (t) {
+      var s = null;
+      try { s = JSON.parse(t); } catch (e) { }
+      show(s);
+      if (next) setTimeout(function () { refresh(true); }, 700);
+    });
+  }
+  ['call', 'enter', 'finish'].forEach(function (a) {
+    el(a).onclick = function () {
+      el(a).disabled = true;
+      request('POST', '/do/' + a, function () { setTimeout(refresh, 150); });
+    };
+  });
+  refresh(true);
+</script>
+</body>
+</html>
