@@ -1,7 +1,7 @@
 // Links the clinic screen to the doctor's page, which the Android app serves on the local network.
 // In a plain browser there is no app, so these calls do nothing.
 
-export type VisitPhase = "free" | "called" | "inside" | "overtime";
+export type VisitPhase = "free" | "called" | "inside";
 export type DoctorAction = "call" | "enter" | "finish";
 
 export type SignState =

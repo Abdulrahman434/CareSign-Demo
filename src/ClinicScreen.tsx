@@ -21,13 +21,10 @@ export const CLINIC = {
   noDoctorEn: "No doctor in the clinic at the moment",
   queueDown: "الطابور غير متاح مؤقتاً",
   queueDownEn: "Queue temporarily unavailable",
-  inSessionAr: "جاري الكشف",
-  overtimeAr: "تجاوز الوقت المحدد",
 };
 
 const CALL_HOLD_MS = 2 * 60 * 1000; // 2 minutes before compact mode
 const BLINK_DURATION_MS = 3200; // ~4 smooth blinks then holds steady
-const SESSION_DURATION_MS = 10 * 60 * 1000; // 10 minutes per patient
 
 export type HospitalId = "dallah" | "burjeel" | "fakeeh-riyadh";
 type RoomLedState = VisitPhase | "off";
@@ -37,7 +34,6 @@ interface CareSignLedBridge {
   occupied?: () => void;
   off?: () => void;
   setColor?: (r: number, g: number, b: number) => void;
-  blink?: (r: number, g: number, b: number, times: number) => void;
 }
 
 export interface HospitalTheme {
@@ -82,7 +78,6 @@ const c = {
   muted: "#5A6264",
   muted2: "#6B7477",
   page: "#FFFFFF",
-  overtime: "#B91C1C",
 };
 
 const NUMBER_SIZE = 340;
@@ -102,7 +97,6 @@ const LED: Record<VisitPhase, [number, number, number]> = {
   free: [0, 0, 15],
   called: [0, 15, 0],
   inside: [15, 0, 0],
-  overtime: [15, 7, 0],
 };
 
 function syncLedHardware(state: RoomLedState): boolean {
@@ -112,8 +106,6 @@ function syncLedHardware(state: RoomLedState): boolean {
   try {
     if (state === "off") {
       bridge.off?.();
-    } else if (state === "overtime" && typeof bridge.blink === "function") {
-      bridge.blink(...LED.overtime, 4); // the light stays on after blinking
     } else {
       bridge.setColor?.(...LED[state]);
     }
@@ -121,25 +113,6 @@ function syncLedHardware(state: RoomLedState): boolean {
   } catch {
     return false;
   }
-}
-
-function formatSessionClock(remainingMs: number): { label: string; isOvertime: boolean } {
-  if (remainingMs >= 0) {
-    const totalSec = Math.ceil(remainingMs / 1000);
-    const mm = String(Math.floor(totalSec / 60)).padStart(2, "0");
-    const ss = String(totalSec % 60).padStart(2, "0");
-    return {
-      label: `${CLINIC.inSessionAr} · ${mm}:${ss}`,
-      isOvertime: false,
-    };
-  }
-  const overSec = Math.floor(Math.abs(remainingMs) / 1000);
-  const mm = String(Math.floor(overSec / 60)).padStart(2, "0");
-  const ss = String(overSec % 60).padStart(2, "0");
-  return {
-    label: `${CLINIC.overtimeAr} +${mm}:${ss}`,
-    isOvertime: true,
-  };
 }
 
 function useScale(): number {
@@ -327,9 +300,8 @@ export default function ClinicScreen({
 
   const [mode, setMode] = useState<DisplayMode>(hasPatient ? "calling" : "no-patient");
   const [isBlinking, setIsBlinking] = useState(false);
-  // Set when the patient enters. Until then, a patient with a number has only been called.
-  const [sessionEndMs, setSessionEndMs] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  // Until the patient enters, a patient with a number has only been called.
+  const [entered, setEntered] = useState(false);
 
   const prevPatientRef = useRef<string>(patientNo);
   const holdTimerRef = useRef<number | null>(null);
@@ -360,7 +332,7 @@ export default function ClinicScreen({
     if (!hasPatient) {
       clearTimers();
       setIsBlinking(false);
-      setSessionEndMs(null);
+      setEntered(false);
       setMode("no-patient");
       prevPatientRef.current = "";
       return;
@@ -369,7 +341,7 @@ export default function ClinicScreen({
     if (patientNo !== prevPatientRef.current) {
       prevPatientRef.current = patientNo;
       clearTimers();
-      setSessionEndMs(null);
+      setEntered(false);
       setMode("calling");
       setIsBlinking(true);
 
@@ -393,29 +365,14 @@ export default function ClinicScreen({
     return () => clearTimers();
   }, []);
 
-  useEffect(() => {
-    if (!hasPatient || !sessionEndMs) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [hasPatient, sessionEndMs]);
-
-  const remainingMs = hasPatient && sessionEndMs ? sessionEndMs - nowMs : 0;
-  const sessionClock = formatSessionClock(remainingMs);
-  const phase: VisitPhase = !hasPatient
-    ? "free"
-    : sessionEndMs === null
-      ? "called"
-      : sessionClock.isOvertime
-        ? "overtime"
-        : "inside";
+  const phase: VisitPhase = !hasPatient ? "free" : entered ? "inside" : "called";
   const nextLedState: RoomLedState = doctor ? phase : "off";
 
   const lastTicketRef = useRef<string>(CLINIC.lastPatientNo);
   if (hasPatient) lastTicketRef.current = patientNo;
   const nextPatientNo = nextTicket(lastTicketRef.current);
   const callNext = () => {
-    setSessionEndMs(null);
+    setEntered(false);
     setInternalPatientNo(nextPatientNo);
   };
 
@@ -426,9 +383,8 @@ export default function ClinicScreen({
       if (action === "call" && (phase === "free" || phase === "called")) {
         callNext();
       } else if (action === "enter" && phase === "called") {
-        setNowMs(Date.now());
-        setSessionEndMs(Date.now() + SESSION_DURATION_MS);
-      } else if (action === "finish" && (phase === "inside" || phase === "overtime")) {
+        setEntered(true);
+      } else if (action === "finish" && phase === "inside") {
         setInternalPatientNo("");
       }
     })
@@ -734,23 +690,6 @@ export default function ClinicScreen({
                   blinking={isBlinking}
                   brandNumberColor={brandNumberColor}
                 />
-                {sessionEndMs !== null && (
-                  <>
-                    <div
-                      style={{
-                        marginTop: p(12),
-                        padding: `${p(6)}px ${p(20)}px`,
-                        borderRadius: 999,
-                        background: sessionClock.isOvertime ? "rgba(185,28,28,0.12)" : "rgba(0,0,0,0.05)",
-                        color: sessionClock.isOvertime ? c.overtime : brandAccentColor,
-                        fontSize: p(isCalling ? 28 : 22),
-                        fontWeight: 700,
-                      }}
-                    >
-                      {sessionClock.label}
-                    </div>
-                  </>
-                )}
               </>
             )}
           </div>

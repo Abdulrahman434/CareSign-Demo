@@ -8,7 +8,6 @@ const LABELS: Record<VisitPhase, { color: string; ar: string; en: string }> = {
   free: { color: "#1565C0", ar: "الطبيب متاح، يرجى انتظار رقمك", en: "Doctor available. Please wait for your number" },
   called: { color: "#1E7E34", ar: "تفضل بالدخول", en: "Please enter" },
   inside: { color: "#C62828", ar: "المريض مع الطبيب", en: "In consultation" },
-  overtime: { color: "#B45309", ar: "تجاوز الوقت المحدد", en: "Over 10 minutes" },
 };
 
 const FONT = "'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif";
@@ -16,7 +15,7 @@ const FONT = "'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif";
 const ACTIONS: { action: DoctorAction; color: string; text: string; phases: VisitPhase[] }[] = [
   { action: "call", color: "#1E7E34", text: "Call next patient", phases: ["free", "called"] },
   { action: "enter", color: "#C62828", text: "Patient entered", phases: ["called"] },
-  { action: "finish", color: "#1565C0", text: "Finish visit", phases: ["inside", "overtime"] },
+  { action: "finish", color: "#1565C0", text: "Finish visit", phases: ["inside"] },
 ];
 
 function qrImage(url: string): string {
